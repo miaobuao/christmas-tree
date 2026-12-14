@@ -22,7 +22,12 @@ export function glows(lights: Bulb[]) {
       transparent: true,
       blending: AdditiveBlending,
       depthWrite: false,
-      uniforms: { clock: { value: 0 }, height: { value: 800 }, opacity: { value: 1 } },
+      uniforms: {
+        daylight: { value: 0 },
+        clock: { value: 0 },
+        height: { value: 800 },
+        opacity: { value: 1 },
+      },
       vertexShader: `
       attribute vec3 hue,settings;
       varying vec3 color;
@@ -69,7 +74,7 @@ export function glows(lights: Bulb[]) {
         gl_Position=projectionMatrix*v;
       }`,
       fragmentShader: `
-      uniform float opacity;
+      uniform float opacity,daylight;
       varying vec3 color;
       flat varying float kind;
       varying float pulse;
@@ -89,7 +94,8 @@ export function glows(lights: Bulb[]) {
         else if(kind==4.) c*=1.-smoothstep(.0,1.,r);
         else if(kind==7.) c*=.037*exp(-3.5*r);
         else c*=1.-smoothstep(.4,1.,r);
-        gl_FragColor=vec4(c*pulse*opacity,1.);
+        float energy=kind==3.||kind==5.?.57:kind==4.?.34:.45;
+        gl_FragColor=vec4(c*pulse*opacity*mix(1.,energy,daylight),1.);
       }`,
     }),
   )

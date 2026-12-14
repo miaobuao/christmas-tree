@@ -63,6 +63,7 @@ export interface Wish {
 
 export interface Page {
   name?: string
+  treeCreated?: string
   items: Wish[]
   more: boolean
   total: number

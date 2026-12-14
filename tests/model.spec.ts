@@ -10,7 +10,7 @@ function watchScene(page: Page) {
   page.on('request', (req) => {
     const url = new URL(req.url())
     if (!/^https?:$/.test(url.protocol)) return
-    if (url.pathname.includes('/wishes/')) return
+    if (url.pathname.includes('/wishes/') || /^\/icons\/pine-(180|192|512)\.png$/.test(url.pathname)) return
     if (
       req.resourceType() === 'image' ||
       url.pathname.startsWith('/art/') ||
@@ -107,6 +107,28 @@ test('two tabs publish in both directions with shared admin credentials, photos 
   const link = await page.getByLabel('分享链接').inputValue()
   expect(link).toBe(new URL(tree.path + '?wish=' + photo, page.url()).href)
   await expect(page.locator('.postcard')).toHaveAttribute('src', /^data:image\/jpeg/)
+  await expect(page.locator('.postcard')).toHaveJSProperty('naturalHeight', 1792)
+  // The red test photograph must be back on its branch before exposure.
+  const red = await page.locator('.postcard').evaluate((image: HTMLImageElement) => {
+    const holder = document.createElement('canvas')
+    holder.width = holder.height = 1332
+    const pen = holder.getContext('2d')!
+    pen.drawImage(image, -54, -54)
+    const pixels = pen.getImageData(0, 0, 1332, 1332).data
+    let count = 0
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i] > 155 && pixels[i + 1] < 72 && pixels[i + 2] < 110) count++
+    return count
+  })
+  expect(red).toBeGreaterThan(120)
+  await capture(page, 'wish-poster')
+  if (process.env.TREE_STILLS) {
+    const download = page.waitForEvent('download')
+    await page.locator('.save').click()
+    await (await download).saveAs(process.env.TREE_STILLS + '/wish-poster.jpg')
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(process.env.TREE_STILLS + '/wish-poster.link', link)
+  }
   await page.goto(link)
   await expect(page.locator('.reader .body')).toHaveJSProperty('textContent', caption)
   await expect(page.locator('.portrait canvas')).toBeVisible()

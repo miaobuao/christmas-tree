@@ -37,7 +37,7 @@ export async function routeTree(request: Request, env: Env, url: URL) {
   if (!url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
   if (url.pathname.startsWith('/api/trees/')) {
     const match =
-      /^\/api\/trees\/([^/]+)\/(?:admin|post-check|wishes(?:\/\d+(?:\/(?:photo|thumb))?)?|branches|live)$/.exec(
+      /^\/api\/trees\/([^/]+)\/(?:admin|settings|manifest\.webmanifest|push|post-check|wishes(?:\/\d+(?:\/(?:photo|thumb))?)?|branches|live)$/.exec(
         url.pathname,
       )
     const id = match && resolve(env, match[1])

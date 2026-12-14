@@ -29,7 +29,7 @@ export async function deviceKey(request: Request) {
   const key = request.headers.get('X-Tree-Device') ?? ''
   return (await importDevice(key)) ? key : ''
 }
-export async function signedDevice(request: Request) {
+export async function signedDevice(request: Request, body = '') {
   const match = /^Tree ([A-Za-z0-9+/]{87}=)\.(\d{13})\.([A-Za-z0-9+/]{86}==)$/.exec(
     request.headers.get('Authorization') ?? '',
   )
@@ -37,6 +37,6 @@ export async function signedDevice(request: Request) {
   const [, device, time, signature] = match
   const key = await importDevice(device)
   if (!key) return ''
-  const data = proofBytes(request.method, new URL(request.url).pathname, time)
+  const data = proofBytes(request.method, new URL(request.url).pathname, time, body)
   return (await crypto.subtle.verify(signatureType, key, decode(signature), data)) ? device : ''
 }

@@ -22,6 +22,19 @@ function spray(
     end = V(),
     edge = V(),
     normal = V()
+  // Each spray has a tapered woody axis. The needles root on this axis
+  // even in the very close camera used for densely decorated trees.
+  for (let j = 0; j < 2; j++) {
+    base.copy(start).addScaledVector(dir, j * length)
+    for (let v = 0; v <= 3; v++) {
+      const a = (v * turn) / 3
+      normal.copy(lateral).multiplyScalar(Math.cos(a))
+      normal.y = Math.sin(a)
+      edge.copy(base).addScaledVector(normal, scale * (j ? 0.003 : 0.009))
+      const index = tree.vertex(edge, normal, 0x4b3521, 0, shade)
+      if (j && v) tree.quad(index - 5, index - 4, index, index - 1)
+    }
+  }
   for (let i = 0; i < amount; i++) {
     const t = (i + rnd()) / amount
     const side = i % 2 ? 1 : -1
@@ -37,9 +50,9 @@ function spray(
     normal.copy(lateral).multiplyScalar(across * 0.44)
     normal.y = 0.5 + height
     normal.addScaledVector(dir, 0.42).normalize()
-    edge.copy(base).addScaledVector(dir, (0.017 + rnd() * 0.017) * scale)
-    edge.y += (0.017 + rnd() * 0.022) * scale
-    const green = [0x205044, 0x256350, 0x2d6a54, 0x3b7156, 0x38664c][Math.floor(rnd() * 5)]
+    edge.copy(base).addScaledVector(dir, (0.013 + rnd() * 0.012) * scale)
+    edge.y += (0.011 + rnd() * 0.016) * scale
+    const green = [0x1e4a35, 0x2b543a, 0x41674a, 0x466941, 0x375d3a][Math.floor(rnd() * 5)]
     const k = shade * (0.77 + 0.36 * rnd())
     const a = tree.vertex(base, normal, 0x09261e, spruce, k)
     tree.vertex(edge, normal, green, spruce, k * 0.69)
@@ -62,7 +75,7 @@ function drift(b: Model, base: Vec, dir: Vec, len: number, w: number, rnd: () =>
     for (let i = 0; i < 7; i++) {
       const theta = (i - 3) * 0.75
       const p = center.copy(c).addScaledVector(cross, Math.sin(theta) * s * (0.88 + 0.18 * rnd()))
-      p.y += Math.cos(theta) * s * 0.52
+      p.y += Math.cos(theta) * s * (0.53 + 0.098 * Math.sin(t * 11 + theta))
       const n = cross.clone().multiplyScalar(Math.sin(theta))
       n.y = Math.cos(theta)
       n.addScaledVector(dir, (t - 0.5) * 0.71).normalize()
@@ -89,10 +102,10 @@ export function pine(b: Model, boughs: Bough[]) {
       const a = (turn * (i + rnd() * 0.28)) / arms + rotation
       const arm = polar(a, 0, 1),
         side = polar(a + Math.PI / 2, 0, 1)
-      const r = (0.86 + rnd() * 0.18) * reach
+      const r = (0.795 + rnd() * 0.297 + 0.036 * Math.cos(3 * a + layer)) * reach
       const drop = 0.28 + r * 0.205
-      const h = y + (rnd() - 0.5) * 0.24
-      const arch = (t: number) => h + drop * (1 - t) ** 2 - 0.17 * Math.sin(Math.PI * t) + 0.06 * t
+      const h = y + (rnd() - 0.5) * 0.326
+      const arch = (t: number) => h + drop * (1 - t) ** 2 - 0.22 * Math.sin(Math.PI * t) + 0.06 * t
       const position = (t: number) => polar(a, arch(t), r * t)
       const end = position(1)
       const mid = position(0.56)
@@ -113,7 +126,7 @@ export function pine(b: Model, boughs: Bough[]) {
           dir.y = (rnd() - 0.66) * 0.65 + 0.21 * t
           dir.normalize()
           const shade = 0.38 + 0.67 * t
-          spray(b, p, dir, length, shade, rnd, Math.floor(11 + length * 16))
+          spray(b, p, dir, length, shade, rnd, Math.floor(14 + length * 20))
           // Forks along the outer half of the leader give a feathered edge.
           if (j > sprays * 0.34) {
             for (const fork of [-1, 1]) {
@@ -172,8 +185,13 @@ function garlands(b: Model) {
     const count = Math.round(17 + radius(h) * 24)
     for (let j = 0; j <= count; j++) {
       const a = (j * turn) / count
-      const y = h + 0.18 * Math.cos(6 * a) + 0.085 * Math.sin(3 * a)
-      const r = radius(y) + 0.228 + 0.035 * Math.cos(a * 21)
+      const phase = a + 0.157 * i
+      const y =
+        h +
+        (0.146 + 0.028 * Math.cos(i)) * Math.cos(6 * phase) +
+        0.082 * Math.sin(3 * a + i) +
+        0.043 * Math.sin(a * 2 + i * 0.79)
+      const r = radius(y) + 0.215 + 0.04 * Math.cos(a * 13 + i) + 0.034 * Math.sin(a * 21)
       const p = polar(a, y, r)
       path.push(p)
       if (j === count) continue
@@ -186,7 +204,7 @@ function garlands(b: Model) {
       }
       if (j % 7 === 0) b.bulb(q, 0.62, 0xffd68a, 2)
     }
-    b.wire(path, 0.012, 0xc48a38, gilt, count * 2, 4)
+    b.wire(path, 0.009, 0x8e673b, gilt, count * 2, 4)
     if (i < 6)
       b.wire(
         path.map((p) => p.clone().add(V(0, -0.11, 0))),

@@ -3,6 +3,7 @@ import { score, type Challenge } from '../src/work'
 const policy = {
   claim: { count: 10, window: 86400000, reason: '这个 IP 在 24 小时内已领取 10 棵树' },
   wish: { count: 12, window: 60000, reason: '这个 IP 在一分钟内已挂上 12 件心愿' },
+  subscribe: { count: 20, window: 60000, reason: '通知设置更改过于频繁' },
   login: { count: 12, window: 60000, reason: '尝试登录过于频繁' },
 }
 

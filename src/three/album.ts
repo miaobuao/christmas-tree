@@ -7,7 +7,10 @@ import { trinket } from './trinkets'
 import { surfaces } from './surface'
 
 // Render the picker and book thumbnails on demand.
-export function album(renderer: WebGLRenderer, renderTree: () => void): Omit<SheetImages, 'lift'> {
+export function album(
+  renderer: WebGLRenderer,
+  renderTree: () => void,
+): Pick<SheetImages, 'miniature' | 'art'> {
   let tray: ReturnType<typeof miniatures> | undefined
   const icons = new Map<string, string>()
   function shoot(subject: 'message' | 'ruby' | 'gold') {
@@ -56,10 +59,6 @@ export function album(renderer: WebGLRenderer, renderTree: () => void): Omit<She
     art(wish) {
       if (wish.kind === 'photo') return photoUrl(wish.id, true)
       return shoot(wish.kind === 'message' ? 'message' : wish.gift === 'firework' ? 'gold' : 'ruby')
-    },
-    postcard() {
-      renderTree()
-      return renderer.domElement.toDataURL('image/jpeg', 0.9)
     },
   }
 }

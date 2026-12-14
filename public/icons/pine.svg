@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+  <radialGradient id="night" cx=".46" cy=".36" r=".73"><stop stop-color="#326489"/><stop offset=".45" stop-color="#122e53"/><stop offset="1" stop-color="#061126"/></radialGradient>
+  <linearGradient id="foil" x2=".72" y2="1"><stop stop-color="#fff2bd"/><stop offset=".33" stop-color="#f7b756"/><stop offset=".53" stop-color="#fff7cf"/><stop offset=".8" stop-color="#ffc365"/><stop offset="1" stop-color="#e3a252"/></linearGradient>
+  <radialGradient id="light"><stop stop-color="#fff8cb"/><stop offset=".32" stop-color="#ffca5e" stop-opacity=".57"/><stop offset="1" stop-color="#fc9d32" stop-opacity="0"/></radialGradient>
+  <path id="glint" d="M0 -18Q2 -1 13 0Q2 1 0 18Q-2 1-13 0Q-2-1 0-18" fill="#fff2c2"/>
+</defs>
+<path fill="url(#night)" d="M0 0h512v512H0z"/>
+<circle cx="256" cy="256" r="224" fill="none" stroke="#ffda86" opacity=".35" stroke-width="2"/>
+<circle fill="url(#light)" cx="256" cy="110" r="80"/>
+<path fill="#fff0a9" d="m256 62 13 31 35 4-26 24 7 35-29-18-29 18 7-35-26-24 35-4Z"/>
+<path stroke="url(#foil)" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="14" d="M239 163 183 227 318 201 287 162M210 241 147 312 358 270 314 225M173 330 112 398 401 344 355 293M252 374l4 56"/>
+<path d="M166 342Q219 402 315 387T394 351" fill="none" stroke="#ffcf79" stroke-width="3"/>
+<g fill="#fff3ce"><circle cx="317" cy="388" r="7"/><circle cx="160" cy="163" r="4"/><circle cx="124" cy="271" r="5"/><circle cx="338" cy="132" r="4"/><circle cx="417" cy="242" r="4"/><circle cx="277" cy="257" r="5"/><circle cx="252" cy="319" r="7"/></g>
+<use href="#glint" x="144" y="219"/><use href="#glint" x="373" y="188"/><use href="#glint" x="313" y="320"/>
+</svg>

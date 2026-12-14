@@ -1,0 +1,241 @@
+#welcome {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 40%, #2e46684f, transparent 46%),
+    radial-gradient(ellipse at 50% 112%, #5687b8, #173359 48%, #0a1834 72%, #02091d);
+  cursor: default;
+  color: var(--gold);
+}
+.curtain,
+.flurry {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+}
+.curtain {
+  inset: -20%;
+  background:
+    radial-gradient(ellipse 48% 19% at 33% 30%, transparent 20%, #41f4dc33 50%, transparent 75%),
+    radial-gradient(ellipse 62% 25% at 74% 45%, transparent 32%, #6387eb33 56%, transparent 80%);
+  transform: rotate(-15deg);
+  animation: curtains 9s ease-in-out infinite alternate;
+}
+.woods {
+  z-index: -1;
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: clamp(22dvh, 21vw, 37dvh);
+  mask-image: linear-gradient(0deg, black, transparent 105%);
+  opacity: 0.88;
+  pointer-events: none;
+}
+.flurry {
+  inset: -24% -12%;
+  z-index: 0;
+}
+.flurry i {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #e5f6ff;
+  box-shadow: 0 0 6px 1px #aedaff70;
+  opacity: 0.63;
+  animation: first-snow linear infinite;
+}
+.night-dial {
+  width: clamp(138px, min(33dvh, 59vw), 316px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  background: radial-gradient(closest-side, #ffbc5726, transparent);
+  filter: drop-shadow(0 0 8px #ffba463b);
+}
+.night-dial svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.satellite {
+  animation: orbit-glint 8s infinite linear;
+}
+.spruce path {
+  stroke-width: 1.35;
+  stroke: url(#twine);
+  filter: drop-shadow(0 0 2px #ffbb4480);
+}
+.spruce path:nth-child(2) {
+  stroke-dasharray: 200;
+  animation: draw-fir 1.07s ease-out both;
+}
+.spruce path:first-child {
+  transform-origin: 22px 9px;
+  animation: bring-star 1.1s ease-out both;
+}
+.fireflies {
+  animation: glitter 1.8s ease-in-out infinite alternate;
+}
+#welcome:is([data-step='4'], [data-step='5'], [data-step='6']) .spruce path:first-child {
+  filter: drop-shadow(0 0 4px #ffd04a);
+  fill: #fff8cb;
+}
+#welcome[data-step='5'] .spruce,
+#welcome[data-step='6'] .spruce {
+  filter: drop-shadow(0 0 6px #ffbd3b88);
+}
+.prologue {
+  font: 500 clamp(22px, 3.6dvh, 32px)/1.45 var(--song);
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: var(--cream);
+  text-shadow: 0 2px 14px #001338;
+  margin-top: 0.65dvh;
+}
+.prologue small {
+  display: block;
+  margin-top: 0.92dvh;
+  font:
+    clamp(9px, 1.3dvh, 12px) Georgia,
+    serif;
+  color: var(--gold);
+  letter-spacing: 0.38em;
+}
+.trail {
+  --lit: 0%;
+  position: relative;
+  width: min(58vw, 325px);
+  height: 2px;
+  background: linear-gradient(90deg, #efdaa121, #efdaa160, #efdaa121);
+  margin: clamp(24px, 6dvh, 62px) 0 18px;
+}
+.trail i {
+  display: block;
+  position: relative;
+  width: var(--lit);
+  height: 100%;
+  background: linear-gradient(90deg, #c69245, #fff9bc);
+  box-shadow: 0 0 9px #ffa83290;
+  transition: width 0.24s ease;
+}
+.trail i::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  right: -4px;
+  top: -3px;
+  rotate: 45deg;
+  background: #fff6b6;
+  box-shadow: 0 0 9px 2px #ffc557;
+}
+#welcome p {
+  max-width: min(86vw, 460px);
+  font: 400 14px/1.7 var(--song);
+  letter-spacing: 0.16em;
+  color: var(--cream);
+}
+#welcome.arrived {
+  animation: into-winter 0.6s cubic-bezier(0.38, 0, 0.36, 1) both;
+  pointer-events: none;
+}
+#welcome.arrived .night-dial {
+  animation: lift-star 0.56s ease-in forwards;
+}
+@keyframes first-snow {
+  0% {
+    transform: translate(4vw, -20dvh);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.87;
+  }
+  100% {
+    transform: translate(-4vw, 24dvh);
+    opacity: 0;
+  }
+}
+@keyframes curtains {
+  to {
+    transform: rotate(4deg) translate(-3vw, 1dvh) scale(1.12);
+  }
+}
+@keyframes orbit-glint {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes glitter {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes bring-star {
+  0% {
+    opacity: 0.15;
+    scale: 0.55;
+    rotate: -65deg;
+  }
+  70% {
+    scale: 1.2;
+  }
+  100% {
+    opacity: 1;
+    rotate: 0deg;
+  }
+}
+@keyframes draw-fir {
+  from {
+    stroke-dashoffset: 188;
+    opacity: 0.22;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes lift-star {
+  to {
+    opacity: 0;
+    transform: translateY(-5dvh) scale(1.18);
+  }
+}
+@keyframes into-winter {
+  0%,
+  17% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-height: 480px) {
+  .night-dial {
+    width: 35dvh;
+  }
+  .prologue {
+    font-size: 19px;
+  }
+  .trail {
+    margin: 19px 0 12px;
+  }
+  #welcome p {
+    font-size: 12px;
+  }
+  #welcome #retry {
+    margin-top: 10px;
+  }
+}

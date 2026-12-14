@@ -37,6 +37,7 @@ export const finish = {
   ground: 6,
   mountain: 7,
   bronze: 8,
+  lantern: 9,
 } as const
 export interface Bulb {
   p: Vec

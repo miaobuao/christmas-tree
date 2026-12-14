@@ -1,9 +1,10 @@
 import { list, listen, loadBranches } from './api'
 import { designCode, type Branches, type Change } from './branches'
-import { $, toast } from './dom'
+import { $, toast, reduced } from './dom'
 import { initIcons, icon } from './icons'
 import type { Show, Wish } from './model'
 import { music } from './music'
+import { displayTreeName } from './tree-menu'
 import { sheets, type SheetImages } from './sheets'
 
 // Above this draw budget each wish still has its own position and pick ID.
@@ -31,7 +32,7 @@ export function mount(view: TreeView) {
   let pending: Change[] | undefined
   let request: AbortController | undefined
   let timer = 0
-  const read = sheets({ refresh, play, chime, images: view.images })
+  const read = sheets({ refresh, reveal: view.reveal, play, chime, images: view.images })
 
   function play(effect: Show) {
     view.play(effect)
@@ -43,7 +44,18 @@ export function mount(view: TreeView) {
     read(wish, branch)
   }
   function count(total: number) {
-    $('#count').textContent = String(total)
+    const counter = $('#count')
+    if (counter.textContent && counter.textContent !== String(total) && !reduced.matches) {
+      counter.animate([{ scale: 1 }, { scale: 1.34, color: '#fff7cf' }, { scale: 1 }], {
+        duration: 520,
+        easing: 'ease-out',
+      })
+      $('#bell svg').animate(
+        [0, -22, 18, -12, 6, 0].map((n) => ({ rotate: n + 'deg' })),
+        { duration: 750, easing: 'ease-out' },
+      )
+    }
+    counter.textContent = String(total)
     document.body.classList.toggle('crowded', total >= 10000)
     hint.textContent = total ? hint.dataset.filled! : emptyHint
   }
@@ -82,11 +94,7 @@ export function mount(view: TreeView) {
     try {
       let page = await list()
       if (signal.aborted) return
-      if (page.name) {
-        $('h1').textContent = page.name
-        $('h1').title = page.name
-        document.title = page.name + ' · The Wishing Tree'
-      }
+      if (page.name !== undefined) displayTreeName(page.name)
       count(page.total)
       if (!dense && !items.length && page.more) view.place(page.items, open)
       if (page.total > detailBudget) {

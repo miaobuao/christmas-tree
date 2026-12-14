@@ -1,6 +1,6 @@
 import { tree, treeURL } from './api'
-import { changePassword, claimTree, isAdmin, login, logout, recentTree, restore } from './device'
-import { $, toast } from './dom'
+import { changePassword, claimTree, isAdmin, login, logout, recentTree, restore, renameTree } from './device'
+import { $, toast, reduced } from './dom'
 import { icon } from './icons'
 import { limits } from './model'
 
@@ -41,7 +41,41 @@ function randomName(previous: string) {
   return name
 }
 
-interface Menu {
+let currentName = ''
+export function displayTreeName(name: string) {
+  if (!tree) return
+  currentName = name
+  const title = name || '专属心愿树'
+  const heading = $('h1')
+  if (heading.textContent === title) return
+  heading.textContent = heading.title = title
+  document.title = title + ' · The Wishing Tree'
+}
+
+const nameField = `<div class="control-field tree-name">
+          <input id="tree-title" type="text" autocomplete="off" aria-label="树名（选填）" placeholder="给树取个名字（选填）" maxlength="${limits.name}">
+          <button aria-label="随机取名" title="随机取名" type="button">${icon('dice')}</button>
+        </div>`
+function treeNameField(value = '') {
+  const name = $<HTMLInputElement>('.tree-name input')
+  name.value = value
+  $('.tree-name button').onclick = () => {
+    if (!reduced.matches)
+      $('.tree-name button svg').animate(
+        [
+          { transform: 'none' },
+          { transform: 'translateY(-6px) rotate(250deg)' },
+          { transform: 'rotate(360deg)' },
+        ],
+        { duration: 450, easing: 'ease-out' },
+      )
+    name.value = randomName(name.value)
+    name.dispatchEvent(new Event('input'))
+  }
+  return name
+}
+
+export interface Menu {
   screen: (name: string, html: string, back?: () => void) => number
   heading: (title: string) => string
   run: (task: () => Promise<void>) => void
@@ -121,20 +155,14 @@ export function treeMenu({ screen, heading, run }: Menu) {
       'account password-edit',
       `${heading('领取自己的树')}
       <form>
-        <div class="control-field tree-name">
-          <input type="text" autocomplete="off" aria-label="树名（选填）" placeholder="给树取个名字（选填）" maxlength="${limits.name}">
-          <button aria-label="随机取名" title="随机取名" type="button">${icon('dice')}</button>
-        </div>
+        ${nameField}
         <input type="password" aria-label="管理员密码" placeholder="设置管理员密码" required autocomplete="new-password">
         <p>拿到链接的朋友可以挂上心愿。只有管理员能摘下挂饰。请记住密码，换设备时需要用它登录。</p>
         <div class="error" role="alert"></div>
         <button type="submit" class="primary">${icon('tree')}点亮我的树</button>
       </form>`,
     )
-    const name = $<HTMLInputElement>('.tree-name input', content)
-    $('.tree-name button', content).onclick = () => {
-      name.value = randomName(name.value)
-    }
+    const name = treeNameField()
     const [password] = enhancePasswords()
     $('form', content).onsubmit = (e) => {
       e.preventDefault()
@@ -155,8 +183,8 @@ export function treeMenu({ screen, heading, run }: Menu) {
     window.addEventListener('storage', lastTree)
     return
   }
-  $('h1').textContent = '专属心愿树'
-  document.title = '专属心愿树 · The Wishing Tree'
+  displayTreeName('')
+  window.addEventListener('tree-name', (e) => displayTreeName((e as CustomEvent<string>).detail))
   door.innerHTML = icon('back') + '回到公共树'
   door.onclick = () => location.assign(treeURL(''))
   admin.hidden = false
@@ -219,14 +247,33 @@ export function treeMenu({ screen, heading, run }: Menu) {
       screen(
         'account',
         `${heading('管理这棵树')}
-        <p>你是这棵树的管理员。打开任意一件挂饰，选择「摘下心愿」就能移除它。</p>
-        <p>退出后，再次管理需要输入密码。其他设备不受影响。</p>
-        <div class="error" role="alert"></div>
-        <button class="primary">更改管理员密码</button>
-        <button class="secondary">退出本机登录</button>`,
+        <form>
+          <label for="tree-title" class="name-label">树的名字</label>
+          ${nameField}
+          <p>朋友会看到新的树名。留空显示「专属心愿树」，原来的分享链接仍然有效。</p>
+          <div class="error" role="alert"></div>
+          <button type="submit" class="primary" disabled>保存树名</button>
+        </form>
+        <div class="management">
+          <button class="secondary change">更改管理员密码</button>
+          <button class="secondary logout">退出本机登录</button>
+        </div>`,
       )
-      $('.primary', content).onclick = editPassword
-      $('.secondary', content).onclick = () =>
+      const name = treeNameField(currentName)
+      name.oninput = () => {
+        $<HTMLButtonElement>('.primary', content).disabled = name.value.trim() === currentName
+      }
+      $('form', content).onsubmit = (e) => {
+        e.preventDefault()
+        run(async () => {
+          const result = await renameTree(name.value.trim())
+          displayTreeName(result.name)
+          dialog.close()
+          toast(result.name ? '树名已更新' : '已恢复默认树名')
+        })
+      }
+      $('.change', content).onclick = editPassword
+      $('.logout', content).onclick = () =>
         run(async () => {
           await logout()
           indicator()

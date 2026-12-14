@@ -8,5 +8,5 @@ export const signatureType = { name: 'ECDSA', hash: 'SHA-256' } as const
 
 // Bind each proof to the exact tree, method and resource. Signatures used
 // to check a login cannot authorize a deletion.
-export const proofBytes = (method: string, path: string, time: string) =>
-  new TextEncoder().encode(['wishing-tree-v1', method, path, time].join('\n'))
+export const proofBytes = (method: string, path: string, time: string, body = '') =>
+  new TextEncoder().encode(['wishing-tree-v1', method, path, time].join('\n') + (body ? '\n' + body : ''))

@@ -205,5 +205,13 @@ export function orbit(
     camera.updateMatrixWorld()
     return { yaw, active: rotating || yaw !== angle || pitch !== lift || scale !== zoom }
   }
-  return { camera, home, reveal, range, update }
+  function printFrame() {
+    // Preserve the live azimuth, tilt and zoom, even on a tall phone.
+    camera.aspect = 1
+    camera.fov = (2 * Math.atan(5.36 / 15.85 / scale) * 180) / Math.PI
+    camera.lookAt(0, 3.95 + pitch * vertical(scale), 0)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+  return { camera, home, reveal, range, update, printFrame }
 }

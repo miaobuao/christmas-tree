@@ -6,7 +6,8 @@ import { pine, topper, crown, type Bough } from './tree'
 import { sky } from './sky'
 import { glows, snowfall } from './glow'
 import { surfaces } from './surface'
-import { landscape, foreground } from './village'
+import { atmosphere } from './day'
+import { landscape, foreground, towerClock } from './village'
 import { canopy } from './canopy'
 import { hanging } from './hanging'
 import { branchFor } from './placement'
@@ -15,7 +16,10 @@ import { orbit } from './orbit'
 import { effects } from './effects'
 import { optics } from './lens'
 
-function start() {
+import { loading, enter, failed } from '../welcome'
+
+export async function start() {
+  await loading(2)
   const canvas = $<HTMLCanvasElement>('#winter')
   const renderer = new WebGLRenderer({
     canvas,
@@ -37,9 +41,11 @@ function start() {
     scene.add(mesh)
     return { mesh, glow }
   }
+  await loading(3)
   const boughs: Bough[] = []
-  const tree = make((model) => pine(model, boughs), material, 650000)
-  const village = make(landscape, material, 280000)
+  const tree = make((model) => pine(model, boughs), material, 890000)
+  await loading(4)
+  const village = make(landscape, material, 1120000)
   const props = foreground.map(({ azimuth, build }) => {
     const surface = material.clone()
     surface.transparent = true
@@ -52,6 +58,7 @@ function start() {
   const snow = snowfall()
   scene.add(snow)
 
+  await loading(5)
   let raf = 0,
     clock = 0,
     last = 0
@@ -65,6 +72,13 @@ function start() {
   const control = orbit($('#stage'), redraw, (x, y, trail) => fx.scatter(x, y, trail))
   const { camera } = control
   const lens = optics(renderer, camera)
+  const setClock = towerClock(scene, material)
+  const daylight = atmosphere(
+    renderer,
+    [tree.mesh, village.mesh, ...props.map((p) => p.mesh)],
+    [material, ...props.map((p) => p.surface)],
+    heaven.material,
+  )
   const fx = effects(camera, redraw)
   scene.add(fx.points)
   const lights = [tree.glow, village.glow, ...props.map((p) => p.glow), tip.glow, snow, fx.points]
@@ -76,9 +90,34 @@ function start() {
     control.range(Math.max(5, 5 * Math.sqrt(count / detailBudget)))
     return count
   }
+  function renderPrintFrame() {
+    // Sharing from a reader restores its mesh immediately before this render.
+    // Rebuild the instance buffers, including the formerly hidden print.
+    distant.draw()
+    ornaments.draw(Math.atan2(camera.position.x, camera.position.z), clock)
+    lens.render(scene)
+  }
   const app = mount({
     images: {
       ...pictures,
+      postcard() {
+        // Re-render the same instant at print resolution, independently of the
+        // on-screen pixel budget. Restore both the camera and optical passes.
+        const snapshot = document.createElement('canvas')
+        const saved = camera.clone()
+        const edge = (snapshot.height = snapshot.width = 1332)
+        try {
+          control.printFrame()
+          setFrame(edge, edge)
+          renderPrintFrame()
+          snapshot.getContext('2d')!.drawImage(canvas, 0, 0)
+          return snapshot
+        } finally {
+          camera.copy(saved)
+          resize()
+          renderPrintFrame()
+        }
+      },
       lift(wish, fromTree) {
         const subject = ornaments.lift(wish, fromTree)
         const restore = fromTree && distant.hide(wish.id)
@@ -121,13 +160,14 @@ function start() {
   ornaments.star.onclick = () => app.play('meteor')
 
   function resize() {
-    const aspect = innerWidth / innerHeight
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2480000 / (innerWidth * innerHeight))) * quality
-    renderer.setSize(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio), false)
-    lens.resize(canvas.width, canvas.height)
-    heaven.material.uniforms.moon.value.set(Math.min(0.396, 0.23 * aspect + 0.035), 0.319, -1)
-    for (const pts of lights) pts.material.uniforms.height.value = canvas.height
+    setFrame(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio))
     redraw()
+  }
+  function setFrame(width: number, height: number) {
+    renderer.setSize(width, height, false)
+    lens.resize(canvas.width, canvas.height)
+    for (const pts of lights) pts.material.uniforms.height.value = canvas.height
   }
   function draw(stamp: number) {
     raf = 0
@@ -149,6 +189,13 @@ function start() {
     }
     last = stamp
     if (!reduced.matches) clock += dt
+    const now = new Date()
+    const light = daylight.update(now, document.body.classList.contains('showing'), reduced.matches ? 2 : dt)
+    setClock(now)
+    const phase = light.daylight > 0.85 ? 'day' : light.daylight < 0.04 ? 'night' : 'twilight'
+    if (canvas.dataset.sky !== phase) canvas.dataset.sky = phase
+    lens.day.value = light.daylight
+    for (const points of lights) points.material.uniforms.daylight.value = light.daylight
     const { yaw, active } = control.update(dt)
     for (const { azimuth, mesh, surface, glow } of props) {
       const fade = cap((0.86 - Math.cos(yaw - azimuth)) * 4.9, 0, 1)
@@ -163,7 +210,7 @@ function start() {
     heaven.material.uniforms.aurora.value = fx.draw(clock, dt)
     for (const g of lights) g.material.uniforms.clock.value = clock
     lens.render(scene)
-    if (!$('#welcome').hidden) $('#welcome').hidden = true
+    enter()
     if (active || !reduced.matches) redraw()
   }
   document.addEventListener('visibilitychange', () => {
@@ -172,24 +219,18 @@ function start() {
   })
   reduced.addEventListener('change', redraw)
   window.addEventListener('resize', resize)
+  window.setInterval(() => {
+    if (reduced.matches) redraw()
+  }, 15000)
   canvas.addEventListener('webglcontextlost', () => {
     suspended = true
-    $('#welcome').hidden = false
+    failed('画面暂时中断，正在重新点亮圣诞树…')
   })
   canvas.addEventListener('webglcontextrestored', () => {
     suspended = false
+    daylight.reset()
     last = 0
     resize()
   })
   resize()
-}
-try {
-  start()
-} catch (err) {
-  console.error(err)
-  $('#welcome p').textContent = '无法启动 3D 场景，请开启硬件加速或换用支持 WebGL 2 的浏览器。'
-  const retry = $('#retry')
-  retry.hidden = false
-  retry.onclick = () => location.reload()
-  for (const elem of document.querySelectorAll<HTMLElement>('header,footer')) elem.hidden = true
 }

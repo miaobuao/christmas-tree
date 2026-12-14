@@ -404,26 +404,9 @@ legend {
   outline: 2px solid white;
   outline-offset: 2px;
 }
-.postcard {
-  width: 100%;
-  border-radius: 14px;
-  display: block;
-  margin-bottom: 18px;
-}
-.sharing p,
 .delete p {
   font: 400 16px/1.7 var(--song);
   margin: 16px auto 22px;
-}
-.sharing input {
-  color: #c6d9f5;
-  font-size: 14px;
-  margin-bottom: 15px;
-}
-.sharing .feedback {
-  color: var(--gold);
-  margin: 0 auto 15px;
-  font-size: 14px;
 }
 .album {
   width: min(480px, 100vw - 28px);
@@ -747,4 +730,233 @@ dialog.unwrapped {
 }
 .control-field + .control-field {
   margin-top: 12px;
+}
+
+.name-label {
+  display: block;
+  text-align: left;
+  margin: 0 0 9px;
+  color: var(--gold);
+  font: 16px var(--song);
+}
+.management,
+.print-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.management .secondary,
+.print-actions button {
+  margin: 0;
+  flex: 1;
+  white-space: nowrap;
+  padding-inline: 6px;
+  letter-spacing: 0.04em;
+}
+.management .secondary {
+  font-size: clamp(12px, 3.55vw, 14px);
+}
+.print-actions button {
+  font-size: clamp(14px, 4vw, 16px);
+  gap: 6px;
+}
+.print-actions .secondary {
+  border: 1px solid var(--line);
+}
+.alerts .chime {
+  margin: 9px auto 0;
+  color: var(--gold);
+  position: relative;
+  width: 68px;
+  height: 61px;
+  display: grid;
+  place-items: center;
+}
+.chime svg {
+  width: 47px;
+  height: 47px;
+  stroke-width: 1.12;
+  filter: drop-shadow(0 0 14px #ffd58585);
+  fill: #ffdf9e12;
+  transform-origin: 50% 10%;
+}
+.chime .spark {
+  position: absolute;
+  width: 10px;
+  left: 0;
+  top: 27px;
+}
+.chime .spark:last-child {
+  top: 8px;
+  left: auto;
+  right: 0;
+  width: 13px;
+}
+.alerts .notify-choice {
+  display: flex;
+  align-items: center;
+  margin: 0 0 18px;
+  gap: 9px;
+  font-size: 14px;
+}
+.alerts input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--gold);
+  margin: 0;
+}
+
+.sharing #content {
+  padding: 22px clamp(16px, 5vw, 29px) 20px;
+}
+.sharing h2 {
+  margin: 5px auto 16px;
+  font-size: 22px;
+}
+.print-tray {
+  height: clamp(222px, calc(88dvh - 307px), 444px);
+  width: auto;
+  max-width: 95%;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1440/1792;
+  transform: rotate(-2.1deg);
+  filter: drop-shadow(0 11px 15px #00091b9c);
+}
+.print-tray[aria-busy='true'] {
+  background: #fff6e5;
+  color: #675843;
+  font: 17px var(--pen);
+}
+.postcard {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: contain;
+  border-radius: 2px;
+  user-select: auto;
+  -webkit-user-select: auto;
+  -webkit-touch-callout: default;
+}
+.sharing p {
+  font: 13px/1.55 var(--ui);
+  margin: 21px auto 12px;
+  color: #d1dfef;
+}
+.sharing .address-card {
+  margin-top: 0;
+}
+.sharing .address-card input {
+  font-size: 13px;
+  padding-block: 10px;
+  mask-image: linear-gradient(90deg, black 80%, transparent);
+}
+.sharing .copy {
+  width: auto;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 13px;
+  font-size: 14px;
+  color: var(--gold);
+}
+.sharing .feedback {
+  color: var(--gold);
+  font-size: 13px;
+}
+.sharing .feedback:not(:empty) {
+  margin-top: 13px;
+}
+@media (max-height: 710px) {
+  .sharing .crest {
+    display: none;
+  }
+  .sharing #content {
+    padding-block: 13px;
+  }
+  .sharing h2 {
+    font-size: 19px;
+  }
+  .sharing p {
+    font-size: 12px;
+  }
+}
+@media (max-height: 550px) and (min-width: 600px) {
+  dialog.sharing {
+    width: min(730px, 96vw);
+  }
+  .sharing #content {
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    column-gap: 20px;
+    align-content: center;
+    align-items: center;
+    min-height: 80dvh;
+  }
+  .sharing h2 {
+    margin: 9px auto;
+  }
+  .sharing .print-tray {
+    grid-column: 1;
+    grid-row: 1/6;
+    height: min(73dvh, 300px);
+  }
+  .sharing .feedback {
+    grid-column: 2;
+  }
+  .sharing p {
+    margin: 0 auto 12px;
+  }
+}
+@keyframes develop {
+  0% {
+    opacity: 0;
+    transform: translateY(-38px) rotate(5deg) scale(0.82);
+    filter: brightness(2.7) saturate(0.05) blur(5px);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(4px) rotate(-2deg);
+    filter: brightness(1.45) saturate(0.65) blur(0.8px);
+  }
+  65% {
+    transform: translateY(-2px) rotate(0.6deg);
+  }
+  100% {
+    filter: brightness(1) saturate(1);
+  }
+}
+.develop .postcard {
+  animation: develop 1.06s cubic-bezier(0.24, 0.68, 0.28, 1);
+}
+@keyframes open-star {
+  from {
+    opacity: 0;
+    transform: scale(0.45) rotate(-80deg);
+  }
+  65% {
+    transform: scale(1.15) rotate(10deg);
+  }
+}
+.crest svg {
+  animation: open-star 0.69s cubic-bezier(0.32, 0.76, 0.28, 1);
+}
+@keyframes panel-lift {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+dialog:not(.reader, .unwrapped)
+  #content
+  > :is(h2, form, .management, .address-card, .print-actions, .notify-choice, .primary, .secondary, p) {
+  animation: panel-lift 0.4s both cubic-bezier(0.22, 0.85, 0.3, 1);
+}
+dialog:not(.reader, .unwrapped) #content > :is(form, .primary, .secondary, .address-card) {
+  animation-delay: 0.055s;
+}
+dialog:not(.reader, .unwrapped) #content > :is(.management, .print-actions) {
+  animation-delay: 0.105s;
 }

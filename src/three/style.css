@@ -1,4 +1,5 @@
 @import '../style.css';
+@import '../welcome.css';
 #stage {
   position: fixed;
   inset: 0;
@@ -30,18 +31,6 @@
   background:
     linear-gradient(180deg, #01071a63, transparent 18%, transparent 75%, #030c23a6),
     radial-gradient(ellipse at 50% 40%, transparent 45%, #010a237a 100%);
-}
-#welcome {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  padding: 28px;
-  text-align: center;
-  background: #041028;
-  color: var(--cream);
-  font: 500 18px var(--song);
-  letter-spacing: 0.14em;
 }
 #retry {
   justify-self: center;
@@ -163,10 +152,6 @@
   }
 }
 
-.postcard {
-  max-height: 36dvh;
-  object-fit: cover;
-}
 body:has(#welcome:not([hidden])) header,
 body:has(#welcome:not([hidden])) footer {
   visibility: hidden;

@@ -50,6 +50,24 @@ test('claim on a phone, share without the password, rotate it and revoke the oth
   await guest.goto(address)
   await expect(guest.locator('h1')).toHaveText('小鹿 <i>邮局</i>')
   await expect(guest.locator('#admin')).toHaveAttribute('aria-pressed', 'false')
+  const api = '/api/trees/' + address.split('/').pop()
+  const before = (await (await page.request.get(api + '/wishes')).json()).treeCreated
+  expect(new Date(before).toISOString()).toBe(before)
+  await page.locator('#admin').click()
+  await name.fill('绒雪小屋')
+  await page.getByText('保存树名').click()
+  await expect(guest.locator('h1')).toHaveText('绒雪小屋')
+  const manifest = await (await guest.request.get(api + '/manifest.webmanifest')).json()
+  expect(manifest).toMatchObject({
+    name: '绒雪小屋',
+    start_url: new URL(address).pathname,
+    id: new URL(address).pathname,
+  })
+  await page.locator('#admin').click()
+  await name.fill('')
+  await page.getByText('保存树名').click()
+  await expect(guest.locator('h1')).toHaveText('专属心愿树')
+  expect((await guest.request.patch(api + '/settings', { data: { name: '访客' } })).status()).toBe(403)
   await guest.getByText('送礼物', { exact: true }).click()
   const id = await submit(guest, '阿雪', '寄给你的礼物')
   await expect(page.locator('#count')).toHaveText('1')
@@ -90,6 +108,7 @@ test('claim on a phone, share without the password, rotate it and revoke the oth
   await page.getByText('摘下心愿', { exact: true }).click()
   await page.getByText('确认摘下').click()
   await expect(guest.locator('#count')).toHaveText('0')
+  expect((await (await page.request.get(api + '/wishes')).json()).treeCreated).toBe(before)
   await page.getByText('回到公共树').click()
   await expect(page.locator('#admin')).toBeHidden()
   await page.getByText('回到我的树').click()
@@ -105,8 +124,12 @@ test('tree namespaces, old links, devices and deletion signatures are isolated',
   const device = Buffer.from(await crypto.subtle.exportKey('raw', keys.publicKey)).toString('base64')
   const login = (api: string, password: string) =>
     request.post(api + '/admin', { headers: { 'X-Tree-Device': device }, data: { password } })
-  async function sign(method: string, path: string, time = String(Date.now())) {
-    const signature = await crypto.subtle.sign(signatureType, keys.privateKey, proofBytes(method, path, time))
+  async function sign(method: string, path: string, time = String(Date.now()), body = '') {
+    const signature = await crypto.subtle.sign(
+      signatureType,
+      keys.privateKey,
+      proofBytes(method, path, time, body),
+    )
     return {
       headers: { Authorization: `Tree ${device}.${time}.${Buffer.from(signature).toString('base64')}` },
     }
@@ -122,12 +145,27 @@ test('tree namespaces, old links, devices and deletion signatures are isolated',
     expect((await response.json()).id).toBe(1)
     const items = await (await request.get(t.api + '/wishes')).json()
     expect(items.total).toBe(1)
+    expect(Object.keys(items.items[0]).sort()).toEqual([
+      'author',
+      'created',
+      'gift',
+      'id',
+      'kind',
+      'shape',
+      'text',
+    ])
     expect(items.items[0].text).toBe(t === a ? 'A' : 'B')
     expect((await (await request.get(t.api + '/branches')).json()).marks).toHaveLength(1)
   }
   expect((await login('/api', a.password)).status()).toBe(404)
   expect((await login(b.api, a.password)).status()).toBe(403)
   expect((await login(a.api, a.password)).status()).toBe(200)
+  const settings = a.api + '/settings'
+  const raw = JSON.stringify({ name: '星星邮局' })
+  const patch = await sign('PATCH', settings, undefined, raw)
+  expect((await request.patch(settings, { ...patch, data: '{}' })).status()).toBe(403)
+  expect((await request.patch(settings, { ...patch, data: raw })).status()).toBe(200)
+  expect((await request.patch(b.api + '/settings', { ...patch, data: raw })).status()).toBe(403)
   const path = a.api + '/wishes/1'
   const other = b.api + '/wishes/1'
   const proof = await sign('DELETE', path)

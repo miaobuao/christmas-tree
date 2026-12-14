@@ -10,7 +10,10 @@
       content="环绕雪夜里的圣诞树，挂上留言、照片和礼物，在星空下拆开一场极光或烟花。"
     />
     <title>圣诞心愿树 · The Wishing Tree</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="/icons/pine-192.png" />
+    <link rel="apple-touch-icon" href="/icons/pine-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <link rel="preload" href="/fonts/song-ui.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/three/style.css" />
   </head>
@@ -19,8 +22,57 @@
       <canvas id="winter" aria-label="拖动环绕，双指或滚轮缩放"></canvas>
       <div class="shade"></div>
       <div id="targets" aria-label="枝头的心愿" role="group"></div>
-      <div id="welcome">
-        <p>正在点亮圣诞树…</p>
+      <div id="welcome" data-step="0">
+        <div class="curtain" aria-hidden="true"></div>
+        <svg
+          class="woods"
+          aria-hidden="true"
+          viewBox="0 0 1600 290"
+          preserveAspectRatio="xMidYMax slice"
+        ></svg>
+        <div class="flurry" aria-hidden="true"></div>
+        <div class="night-dial" aria-hidden="true">
+          <svg
+            viewBox="-126 -126 252 252"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <defs>
+              <path
+                id="ray"
+                d="M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10Z"
+                fill="currentColor"
+                stroke="none"
+              />
+              <linearGradient id="twine" x1="0" x2=".8" y2="1">
+                <stop stop-color="#fff5c4" />
+                <stop offset=".42" stop-color="#f2b855" />
+                <stop offset=".6" stop-color="#fffad6" />
+                <stop offset="1" stop-color="#ffd28d" />
+              </linearGradient>
+            </defs>
+            <circle r="102" stroke-opacity=".26" stroke-width=".75" />
+            <circle r="94" stroke-opacity=".57" stroke-width="2.6" stroke-dasharray=".1 9.74" />
+            <g class="satellite">
+              <path d="M0 -102A102 102 0 0 0-99 -24" stroke="url(#twine)" />
+              <use href="#ray" y="-102" />
+              <use href="#ray" transform="translate(0 102) scale(.6)" />
+            </g>
+            <path d="M-121 0h38M83 0h38" stroke-opacity=".69" />
+            <g class="spruce" transform="translate(-53 -58) scale(2.42)"></g>
+            <g class="fireflies">
+              <use href="#ray" transform="translate(-55 -25) scale(.58)" />
+              <use href="#ray" transform="translate(51 16) scale(.54)" />
+              <use href="#ray" transform="translate(-32 -60) scale(.38)" />
+              <use href="#ray" transform="translate(25 61) scale(.42)" />
+            </g>
+          </svg>
+        </div>
+        <div class="prologue">圣诞心愿树<small>THE WISHING TREE</small></div>
+        <div class="trail" role="progressbar" aria-label="正在点亮圣诞树" aria-valuemax="6"><i></i></div>
+        <p role="status">等候初雪</p>
         <button id="retry" hidden>重新加载</button>
       </div>
     </main>
@@ -56,6 +108,14 @@
           title="管理员登录"
           aria-pressed="false"
           hidden
+        ></button>
+        <button
+          class="glass round"
+          id="bell"
+          data-icon="bell"
+          aria-label="心愿通知"
+          title="心愿通知"
+          aria-pressed="false"
         ></button>
         <button
           class="glass round"
@@ -112,6 +172,6 @@
       <div id="content"></div>
     </dialog>
     <noscript>请开启 JavaScript，点亮你的圣诞树。</noscript>
-    <script type="module" src="/src/three/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

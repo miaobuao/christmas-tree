@@ -24,9 +24,9 @@ export class LoadTree extends ChristmasTree {
       const start = sql.exec<{ id: number }>('SELECT COALESCE(MAX(id),0) AS id FROM wishes').one().id
       sql.exec(
         `WITH RECURSIVE seq(n) AS (SELECT ? UNION ALL SELECT n+1 FROM seq WHERE n < ?)
-        INSERT INTO wishes (id,kind,author,text,gift,created,shape)
+        INSERT INTO wishes (id,kind,author,text,gift,created,updated,shape)
         SELECT n, CASE WHEN n%17=0 THEN 'gift' ELSE 'message' END, 'QA', '心愿 #' || CAST(n AS INTEGER),
-          CASE WHEN n%34=0 THEN 'firework' WHEN n%17=0 THEN 'aurora' END, ?,
+          CASE WHEN n%34=0 THEN 'firework' WHEN n%17=0 THEN 'aurora' END, ?3, ?3,
           CASE WHEN n%17=0 THEN 'classic' ELSE CASE n%8 WHEN 0 THEN 'ginger' WHEN 1 THEN 'snow' WHEN 2 THEN 'candy'
           WHEN 3 THEN 'deer' WHEN 4 THEN 'bell' WHEN 5 THEN 'star' WHEN 6 THEN 'santa' ELSE 'classic' END END
         FROM seq`,

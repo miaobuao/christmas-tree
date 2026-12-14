@@ -1,5 +1,7 @@
-import { api, list, postWish, preparePhoto, tree, treeURL } from './api'
+import { api, list, postWish, preparePhoto, tree } from './api'
 import { isAdmin, removeWish } from './device'
+import { notifications } from './notifications'
+import { sharePrint } from './poster'
 import { treeMenu } from './tree-menu'
 import { $, toast, reduced } from './dom'
 import { icon } from './icons'
@@ -34,6 +36,7 @@ const dateLabel = (wish: Wish) =>
 const heading = (title: string) => `<div class="crest">${icon('snow')}</div><h2 id="heading">${title}</h2>`
 
 interface Actions {
+  reveal: (id: number) => void
   refresh: (latest?: Wish | number) => Promise<void>
   play: (effect: Show) => void
   chime: (celebrate?: boolean) => void
@@ -44,10 +47,10 @@ export interface SheetImages {
   miniature: (key: Charm) => string
   lift: (wish: Wish, fromTree: boolean) => LiveObject
   art: (wish: Wish) => string
-  postcard: () => string
+  postcard: () => HTMLCanvasElement
 }
 
-export function sheets({ refresh, play, chime, images: visuals }: Actions) {
+export function sheets({ refresh, reveal: focusBranch, play, chime, images: visuals }: Actions) {
   let release: (() => void) | undefined
   let flight: ReturnType<typeof takeFlight> | undefined
   let generation = 0
@@ -115,7 +118,9 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       busy = content.inert = false
     }
   }
-  const ready = treeMenu({ screen, heading, run })
+  const menu = { screen, heading, run }
+  const ready = treeMenu(menu)
+  notifications(menu)
 
   function compose(kind: Kind) {
     const spec = details[kind]
@@ -324,50 +329,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
   }
 
   function share(wish?: Wish, back?: () => void) {
-    const url = treeURL()
-    if (wish) url.searchParams.set('wish', String(wish.id))
-    const title = wish
-      ? '有一份圣诞心愿等你打开'
-      : tree
-        ? '一起来布置「' + $('h1').textContent + '」'
-        : '一起来挂满这棵圣诞树'
-    const link = url.toString()
-    screen(
-      'sharing',
-      `${heading(wish ? '分享这份心愿' : '分享圣诞树')}
-      <img class="postcard" src="${visuals.postcard()}" alt="圣诞树与雪夜小镇">
-      <p>${tree ? '有链接的人可以查看整棵树，也能挂上心愿。' : title}</p>
-      <input readonly aria-label="分享链接">
-      <div role="status" class="feedback"></div>
-      <button class="primary">${icon('copy')}复制链接</button>
-      <button class="native secondary" hidden>${icon('share')}更多分享方式</button>`,
-      back,
-    )
-    if (!wish && tree) $('#heading', content).textContent = $('h1').textContent
-    const input = $<HTMLInputElement>('input', content)
-    const feedback = $('.feedback', content)
-    input.value = link
-    input.onclick = () => input.select()
-    $('.primary', content).onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(link)
-        feedback.textContent = '已复制，可以发给朋友了。'
-      } catch {
-        input.select()
-        feedback.textContent = '链接已选中，请手动复制。'
-      }
-    }
-    if (navigator.share) {
-      const native = $('.native', content)
-      native.hidden = false
-      native.onclick = async () => {
-        try {
-          await navigator.share({ title, text: title, url: link })
-        } catch (err) {
-          if ((err as Error).name !== 'AbortError') feedback.textContent = '请复制链接后分享。'
-        }
-      }
-    }
+    sharePrint({ screen, heading }, visuals.postcard, wish?.id, back)
   }
   function book(selected: Filter = 'all') {
     filter = selected
@@ -518,22 +480,47 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
     }
   }
 
-  async function openShared() {
-    const id = Number(new URLSearchParams(location.search).get('wish'))
+  async function openShared(id: number) {
     if (id <= 0 || !Number.isSafeInteger(id)) return
+    const version = generation
     try {
       const [item] = await Promise.all([api<Wish>('/' + id), ready])
-      if (!generation) read(item)
+      if (version !== generation) return
+      if (!reduced.matches) {
+        const until = performance.now() + 2300
+        const frame = () => new Promise(requestAnimationFrame)
+        while (
+          (!$('#welcome').hidden || $('#targets').getAttribute('aria-busy') !== 'false') &&
+          performance.now() < until
+        )
+          await frame()
+        if (version !== generation) return
+        focusBranch(id)
+        const target = () =>
+          document.querySelector<HTMLElement>('#targets [data-id="' + id + '"]:not([hidden])')
+        await frame()
+        while (!target() && performance.now() < until) await frame()
+        if (version === generation) read(item, false, false, target() ?? undefined)
+      } else read(item)
     } catch (err) {
-      toast(explanation(err))
+      if (version === generation) toast(explanation(err))
     }
   }
+  navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+    if (data?.type !== 'open-wish' || data.tree !== tree) return
+    void refresh()
+    if (!Number.isSafeInteger(data.wish) || data.wish <= 0) return
+    const show = () => void openShared(data.wish)
+    // Preserve an in-progress letter when a notification arrives.
+    if (dialog.open) dialog.addEventListener('close', show, { once: true })
+    else show()
+  })
 
   document.querySelectorAll<HTMLElement>('[data-compose]').forEach((btn) => {
     btn.onclick = () => compose(btn.dataset.compose as Kind)
   })
   $('#book').onclick = () => book()
   $('#share').onclick = () => share()
-  void openShared()
+  void openShared(Number(new URLSearchParams(location.search).get('wish')))
   return (wish: Wish, branch: HTMLElement) => read(wish, false, false, branch)
 }

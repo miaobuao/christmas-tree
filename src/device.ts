@@ -1,5 +1,5 @@
 import { keyType, proofBytes, signatureType } from './address'
-import { jsonRequest, root, tree, validTree } from './api'
+import { jsonRequest, root, tree, validTree, subscriptionHeaders } from './api'
 
 type Device = { publicKey: string; privateKey: CryptoKey }
 let current: Device | undefined
@@ -68,12 +68,21 @@ async function remember(id: string, device: Device) {
   return true
 }
 
-async function signed<T>(device: Device, method: string, path: string) {
+async function signed<T>(device: Device, method: string, path: string, body?: string) {
   const time = String(Date.now())
-  const proof = await crypto.subtle.sign(signatureType, device.privateKey, proofBytes(method, path, time))
+  const proof = await crypto.subtle.sign(
+    signatureType,
+    device.privateKey,
+    proofBytes(method, path, time, body),
+  )
   return jsonRequest<T>(path, {
     method,
-    headers: { Authorization: `Tree ${device.publicKey}.${time}.${base64(proof)}` },
+    body,
+    headers: {
+      ...subscriptionHeaders(),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      Authorization: `Tree ${device.publicKey}.${time}.${base64(proof)}`,
+    },
   })
 }
 
@@ -144,4 +153,9 @@ async function forget() {
 export async function removeWish(id: number) {
   if (!current) throw new Error('请先输入这棵树的管理员密码。')
   await signed(current, 'DELETE', root + '/wishes/' + id)
+}
+
+export async function renameTree(name: string) {
+  if (!current) throw new Error('请先登录这棵树。')
+  return signed<{ name: string }>(current, 'PATCH', root + '/settings', JSON.stringify({ name }))
 }

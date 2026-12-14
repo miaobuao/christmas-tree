@@ -42,7 +42,7 @@ const diffuse = `
 const lens = `
   uniform sampler2D frame,depth,lights;
   uniform vec2 planes, stepSize;
-  uniform float aperture,macroFocus;
+  uniform float aperture,macroFocus,daylight;
   uniform mat4 unproject;
   varying vec2 coord;
   vec3 halation(vec2 uv){
@@ -60,7 +60,7 @@ const lens = `
     float distance=planes.x*planes.y / (planes.y-z*(planes.y-planes.x));
     // Focus spans the whole tree. Soften the foreground rail and distant
     // buildings, protecting the star field and the silhouettes of needles.
-    float circle=1.7*(1.-smoothstep(6.,12.,distance))+smoothstep(18.,41.,distance);
+    float circle=1.7*(1.-smoothstep(6.,12.,distance))+1.72*smoothstep(18.,41.,distance);
     if(macroFocus>0. && z<.99999) {
       // Keep the outer ring of ornaments sharp, soften the large needles
       // behind it when the camera is looking into a tiny patch of the tree.
@@ -86,9 +86,11 @@ const lens = `
       c=sum/weight;
     }
     vec3 glow=halation(coord);
-    c+=glow*(1.-c*.86)*vec3(.58,.47,.35);
+    c+=glow*(1.-c*.86)*vec3(.48,.385,.31)*(1.-daylight*.86);
     c=mix(c, c*c*(3.-2.*c),vec3(.22,.17,.13));
-    c*=vec3(1.04,1.,.98);
+    c*=vec3(1.024,1.,.985);
+    vec2 centre=coord-.5;
+    c*=1.-.26*dot(centre,centre);
     gl_FragColor=vec4(c,1.);
   }
 `
@@ -98,6 +100,7 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
   const frame = new WebGLRenderTarget(1, 1, { depthTexture: depth, samples: devicePixelRatio > 1.35 ? 0 : 2 })
   const lights = new WebGLRenderTarget(1, 1, { depthBuffer: false })
   const stepSize = new Vector2()
+  const day = { value: 0 }
   const aperture = { value: 1 }
   const unproject = { value: new Matrix4() }
   const macroFocus = { value: 0 }
@@ -110,6 +113,7 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
       ...common,
       depth: { value: depth },
       lights: { value: lights.texture },
+      daylight: day,
       aperture,
       unproject,
       macroFocus,
@@ -139,5 +143,5 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
     screen.material = finish
     renderer.render(stage, view)
   }
-  return { resize, render }
+  return { resize, render, day }
 }

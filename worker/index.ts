@@ -2,13 +2,14 @@ import { batchSize, designCode, encode, type Change, type Design } from '../src/
 import { DurableObject } from 'cloudflare:workers'
 import { kinds, limits, shows, isShape, type Kind, type Page, type Show, type Wish } from '../src/model'
 
-import { apiRoot } from '../src/address'
+import { apiRoot, treePath } from '../src/address'
 import { deviceKey, hash, passwords, signedDevice } from './admin'
 import { passwordHash, checkPassword } from './password'
 import { routeTree } from './routes'
 import { reserve, rejected, type Action } from './quota'
+import { subscriptionSchema, subscriptions, queueChange, deliver, type PushEnvironment } from './push'
 
-export interface Env {
+export interface Env extends PushEnvironment {
   ASSETS: Fetcher
   TREE: DurableObjectNamespace<ChristmasTree>
 }
@@ -89,6 +90,8 @@ async function parsePost(request: Request) {
   return { kind, shape, author, text, gift, photo, thumb }
 }
 
+const validName = (name: unknown): name is string =>
+  typeof name === 'string' && name.length <= limits.name && !/[\u0000-\u001f]/.test(name)
 const columns = 'id, kind, author, text, gift, created, shape'
 
 export class ChristmasTree extends DurableObject<Env> {
@@ -103,19 +106,79 @@ export class ChristmasTree extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS wishes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL,
-        gift TEXT, created INTEGER NOT NULL, shape TEXT NOT NULL
+        gift TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, shape TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS by_kind ON wishes(kind, id);
       CREATE TABLE IF NOT EXISTS images (
         id INTEGER PRIMARY KEY REFERENCES wishes(id) ON DELETE CASCADE,
         photo BLOB NOT NULL, thumb BLOB NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS tree_settings (id INTEGER PRIMARY KEY CHECK (id=1), name TEXT NOT NULL, digest TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS tree_settings (id INTEGER PRIMARY KEY CHECK (id=1), name TEXT NOT NULL, digest TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_devices (device TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS quota (token TEXT PRIMARY KEY,client TEXT NOT NULL,expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS by_client ON quota(client,expires);
       CREATE INDEX IF NOT EXISTS by_expiry ON quota(expires);
+      ${subscriptionSchema}
     `)
+    if (!this.treeId && !this.sql.exec('SELECT id FROM tree_settings').toArray().length) {
+      const now = new Date().toISOString()
+      this.sql.exec(
+        "INSERT INTO tree_settings(id,name,digest,created,updated) VALUES(1,'圣诞心愿树','',?,?)",
+        now,
+        now,
+      )
+    }
+  }
+
+  private get profile() {
+    return this.sql.exec<{ name: string; created: string }>('SELECT name,created FROM tree_settings').one()
+  }
+
+  private manifest() {
+    const path = treePath(this.treeId)
+    const name = this.profile.name || (this.treeId ? '专属心愿树' : '圣诞心愿树')
+    return Response.json(
+      {
+        id: path,
+        name,
+        short_name: [...name].slice(0, 12).join(''),
+        lang: 'zh-CN',
+        start_url: path,
+        scope: path,
+        display: 'standalone',
+        background_color: '#041229',
+        theme_color: '#041229',
+        icons: [192, 512].map((size) => ({
+          src: '/icons/pine-' + size + '.png',
+          sizes: size + 'x' + size,
+          type: 'image/png',
+          purpose: 'any maskable',
+        })),
+      },
+      {
+        headers: {
+          'Content-Type': 'application/manifest+json',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex',
+        },
+      },
+    )
+  }
+
+  private async settings(request: Request) {
+    if (request.method !== 'PATCH') return error('请求方式有误。', 405)
+    const raw = await request.text()
+    if (!(await this.authenticated(request, raw))) return error('请先登录这棵树。', 403)
+    let name: unknown
+    try {
+      name = JSON.parse(raw)?.name
+    } catch {
+      return error('树名格式不正确。', 400)
+    }
+    if (!validName(name)) return error('请检查树名的内容和长度。', 400)
+    this.sql.exec('UPDATE tree_settings SET name=?,updated=?', name.trim(), new Date().toISOString())
+    this.notify({ name: name.trim() })
+    return json({ name: name.trim() })
   }
 
   private list(url: URL) {
@@ -140,10 +203,10 @@ export class ChristmasTree extends DurableObject<Env> {
     const { total } = this.sql
       .exec<{ total: number }>(`SELECT COUNT(*) AS total FROM wishes WHERE 1=1 ${condition}`, ...params)
       .one()
+    const profile = this.profile
     return json({
-      name: this.treeId
-        ? this.sql.exec<{ name: string }>('SELECT name FROM tree_settings').one().name
-        : undefined,
+      name: profile.name,
+      treeCreated: profile.created,
       items: rows.slice(0, pageSize),
       more: rows.length > pageSize,
       total,
@@ -161,8 +224,8 @@ export class ChristmasTree extends DurableObject<Env> {
     return json(encode(rows))
   }
 
-  private notify(change: Change | 'admin') {
-    // Only placement information is broadcast to this tree.
+  private notify(change: Change | 'admin' | { name: string }) {
+    // Broadcast tree-local changes without message bodies or credentials.
     const data = typeof change === 'string' ? change : JSON.stringify(change)
     for (const socket of this.ctx.getWebSockets()) {
       try {
@@ -173,8 +236,16 @@ export class ChristmasTree extends DurableObject<Env> {
     }
   }
 
-  webSocketMessage(socket: WebSocket) {
+  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    if (typeof message === 'string' && /^push:([a-f0-9]{64})?$/.test(message)) {
+      socket.serializeAttachment(message.slice(5))
+      return
+    }
     socket.close(1008, 'Read only')
+  }
+
+  async alarm() {
+    await deliver(this.ctx, this.env, this.treeId, this.profile.name)
   }
 
   webSocketClose(socket: WebSocket, code: number, reason: string) {
@@ -214,7 +285,14 @@ export class ChristmasTree extends DurableObject<Env> {
     if (!this.treeId) throw new Error('Reserved tree')
     const digest = await passwordHash(password)
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec('INSERT INTO tree_settings(id,name,digest) VALUES(1,?,?)', name, digest)
+      const now = new Date().toISOString()
+      this.sql.exec(
+        'INSERT INTO tree_settings(id,name,digest,created,updated) VALUES(1,?,?,?,?)',
+        name,
+        digest,
+        now,
+        now,
+      )
       if (device) this.sql.exec('INSERT INTO admin_devices VALUES(?)', device)
     })
   }
@@ -225,8 +303,7 @@ export class ChristmasTree extends DurableObject<Env> {
     if (!device && request.headers.has('X-Tree-Device')) return error('无法注册此浏览器。', 400)
     const credentials = await passwords(request)
     if (!credentials) return error('请设置管理员密码。', 400)
-    if (credentials.name.length > limits.name || /[\u0000-\u001f]/.test(credentials.name))
-      return error('请检查树名的内容和长度。', 400)
+    if (!validName(credentials.name)) return error('请检查树名的内容和长度。', 400)
     const id = this.env.TREE.newUniqueId()
     const token = crypto.randomUUID()
     const denial = await this.limit(request, 'claim', token)
@@ -240,9 +317,9 @@ export class ChristmasTree extends DurableObject<Env> {
     return json({ id: id.toString() }, 201)
   }
 
-  private async authenticated(request: Request) {
+  private async authenticated(request: Request, body = '') {
     if (!this.treeId) return ''
-    const device = await signedDevice(request)
+    const device = await signedDevice(request, body)
     if (!device) return ''
     return this.sql.exec('SELECT 1 FROM admin_devices WHERE device=?', device).toArray().length ? device : ''
   }
@@ -275,7 +352,7 @@ export class ChristmasTree extends DurableObject<Env> {
     if (digest !== stored()) return error('密码已更改，请重新登录。', 403)
     this.ctx.storage.transactionSync(() => {
       if (replacement) {
-        this.sql.exec('UPDATE tree_settings SET digest=?', replacement)
+        this.sql.exec('UPDATE tree_settings SET digest=?,updated=?', replacement, new Date().toISOString())
         this.sql.exec('DELETE FROM admin_devices')
       }
       this.sql.exec('INSERT OR IGNORE INTO admin_devices VALUES(?)', device)
@@ -293,12 +370,13 @@ export class ChristmasTree extends DurableObject<Env> {
       const row = this.sql
         .exec<{ id: number }>(
           `
-        INSERT INTO wishes (kind, author, text, gift, created, shape)
-        VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+        INSERT INTO wishes (kind,author,text,gift,created,updated,shape)
+        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
           kind,
           author,
           text,
           gift,
+          created,
           created,
           shape,
         )
@@ -307,6 +385,7 @@ export class ChristmasTree extends DurableObject<Env> {
       return row.id
     })
     const response = json({ id, kind, shape, author, text, gift, created } satisfies Wish, 201)
+    await queueChange(this.ctx, request, id, kind)
     this.notify({ id, code: designCode({ kind, shape, gift }) })
     return response
   }
@@ -318,6 +397,15 @@ export class ChristmasTree extends DurableObject<Env> {
         return error('没有找到这棵树。', 404)
       url.pathname = '/api' + url.pathname.slice(apiRoot(this.treeId).length)
     }
+    if (url.pathname === '/api/manifest.webmanifest' && request.method === 'GET') return this.manifest()
+    if (url.pathname === '/api/push') {
+      if (request.method === 'PUT') {
+        const denial = await this.limit(request, 'subscribe')
+        if (denial) return denial
+      }
+      return subscriptions(request, this.env, this.sql, this.treeId)
+    }
+    if (url.pathname === '/api/settings' && this.treeId) return this.settings(request)
     if (url.pathname === '/api/trees' && !this.treeId) return this.claim(request)
     if (url.pathname === '/api/admin' && this.treeId) return this.admin(request)
     if (url.pathname === '/api/live' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
@@ -369,6 +457,7 @@ export class ChristmasTree extends DurableObject<Env> {
       if (!this.treeId) return error('公共树上的心愿不能摘下。', 403)
       if (!(await this.authenticated(request))) return error('只有这棵树的管理员才能摘下心愿。', 403)
       if (!this.sql.exec('DELETE FROM wishes WHERE id = ?', id).rowsWritten) return missing()
+      await queueChange(this.ctx, request, id, 'removed')
       this.notify({ id, code: -1 })
       return json({ ok: true })
     }

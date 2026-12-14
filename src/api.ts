@@ -54,13 +54,27 @@ async function solve(challenge: Challenge) {
   }
 }
 
+let subscription = ''
+export function setSubscription(id: string) {
+  if (subscription === id) return
+  subscription = id
+  window.dispatchEvent(new Event('push-changed'))
+}
+export function subscriptionHeaders(): Record<string, string> {
+  return subscription ? { 'X-Tree-Subscription': subscription } : {}
+}
+
 export async function postWish(body: FormData) {
   // Avoid uploading an entire photograph twice when proof is needed.
   let { challenge } = await jsonRequest<{ challenge?: Challenge }>(root + '/post-check')
   for (let attempt = 0; ; attempt++) {
     const proof = challenge ? await solve(challenge) : ''
     try {
-      return await api<Wish>('', { method: 'POST', body, headers: proof ? { 'X-Tree-Work': proof } : {} })
+      return await api<Wish>('', {
+        method: 'POST',
+        body,
+        headers: { ...subscriptionHeaders(), ...(proof ? { 'X-Tree-Work': proof } : {}) },
+      })
     } catch (e) {
       if (!(e instanceof WorkRequired) || attempt >= 2) throw e
       challenge = e.challenge
@@ -103,6 +117,10 @@ export function listen(refresh: () => void, update: (change: Change) => void) {
   let delay = 1000
   let active: WebSocket | undefined
   let timer: number
+  function identify() {
+    if (active?.readyState === WebSocket.OPEN) active.send('push:' + subscription)
+  }
+  window.addEventListener('push-changed', identify)
   function retry() {
     active = undefined
     if (document.hidden) return
@@ -124,6 +142,7 @@ export function listen(refresh: () => void, update: (change: Change) => void) {
     }
     active = ws
     ws.onopen = () => {
+      if (subscription) identify()
       clearTimeout(fallback)
       delay = 1000
       refresh()
@@ -134,7 +153,11 @@ export function listen(refresh: () => void, update: (change: Change) => void) {
         return
       }
       if (typeof data !== 'string' || !data.startsWith('{')) return refresh()
-      const change: Change = JSON.parse(data)
+      const change: Change & { name?: string } = JSON.parse(data)
+      if (typeof change.name === 'string') {
+        window.dispatchEvent(new CustomEvent('tree-name', { detail: change.name }))
+        return
+      }
       if (Number.isSafeInteger(change.id) && Number.isInteger(change.code)) update(change)
       else refresh()
     }
