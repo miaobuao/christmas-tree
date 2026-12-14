@@ -3,7 +3,6 @@ export function $<T extends HTMLElement = HTMLElement>(selector: string, root: P
 }
 
 export const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-export const portrait = window.matchMedia('(aspect-ratio <= 4/5)')
 export const cap = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
 let notification = 0

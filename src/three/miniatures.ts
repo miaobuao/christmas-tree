@@ -4,8 +4,7 @@ import { Model } from './geometry'
 import { charm } from './charms'
 import { surfaces } from './surface'
 
-// Render the whole tray at one size. The classic view ships the same models'
-// offline renders so it remains usable on devices without WebGL.
+// Render the picker from the same models used on the branches.
 export function miniatures(renderer: WebGLRenderer) {
   const scene = new Scene()
   const lens = new PerspectiveCamera(23, 1, 0.05, 10)

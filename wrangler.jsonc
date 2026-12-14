@@ -8,7 +8,7 @@
   "routes": [{ "pattern": "christmas.yangqiuyi.com", "custom_domain": true }],
   "build": {
     "command": "npm run build:client",
-    "watch_dir": ["src", "index.html", "3d", "public", "vite.config.ts"]
+    "watch_dir": ["src", "worker", "index.html", "public", "vite.config.ts"]
   },
   "assets": {
     "directory": "./dist",

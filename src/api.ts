@@ -1,3 +1,4 @@
+import { batchSize, decode, type BranchPage, type Branches, type Change } from './branches'
 import { limits, type Filter, type Page } from './model'
 
 export const photoUrl = (id: number, thumb = false) => `/api/wishes/${id}/${thumb ? 'thumb' : 'photo'}`
@@ -21,7 +22,31 @@ export async function list(filter: Filter = 'all', before?: number): Promise<Pag
   return api<Page>('?' + params)
 }
 
-export function listen(refresh: () => void) {
+export async function loadBranches(signal: AbortSignal, progress: (loaded: number) => void) {
+  let loaded = 0
+  const pages: Branches[] = []
+  let before = Number.MAX_SAFE_INTEGER
+  while (true) {
+    const response = await fetch('/api/branches?before=' + before, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    })
+    if (!response.ok) throw new Error('未能读取挂饰。')
+    const page = decode((await response.json()) as BranchPage)
+    if (page.ids.length) {
+      if (!page.ids[0] || page.ids[0] >= before) throw new Error('Invalid branch cursor')
+      before = page.ids[0]
+      pages.push(page)
+      loaded += page.ids.length
+      if (!signal.aborted) progress(loaded)
+    }
+    if (page.ids.length < batchSize) return pages
+  }
+}
+
+export function listen(refresh: () => void, update: (change: Change) => void) {
+  // Subscribe before taking the snapshot so that concurrent writes can be
+  // replayed. Still start promptly if WebSockets are blocked by the network.
+  const fallback = window.setTimeout(refresh, 600)
   let delay = 1000
   let active: WebSocket | undefined
   let timer: number
@@ -46,10 +71,16 @@ export function listen(refresh: () => void) {
     }
     active = ws
     ws.onopen = () => {
+      clearTimeout(fallback)
       delay = 1000
       refresh()
     }
-    ws.onmessage = () => refresh()
+    ws.onmessage = ({ data }) => {
+      if (typeof data !== 'string' || !data.startsWith('{')) return refresh()
+      const change: Change = JSON.parse(data)
+      if (Number.isSafeInteger(change.id) && Number.isInteger(change.code)) update(change)
+      else refresh()
+    }
     ws.onclose = retry
   }
   document.addEventListener('visibilitychange', () => {

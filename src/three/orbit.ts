@@ -2,6 +2,7 @@ import { PerspectiveCamera } from 'three'
 import { $, cap, reduced } from '../dom'
 import { icon } from '../icons'
 import { turn } from './geometry'
+import { radius } from './tree'
 
 // Pointer events are shared by the stage and the projected button targets.
 // Keep clicks distinct from drags even if a moving branch crosses a finger.
@@ -14,6 +15,7 @@ export function orbit(
   const spin = $('#spin')
   const minus = $<HTMLButtonElement>('#minus'),
     plus = $<HTMLButtonElement>('#plus')
+  let maxZoom = 5
   let angle = 0,
     lift = 0,
     zoom = 1
@@ -31,11 +33,32 @@ export function orbit(
   }
   spin.onclick = () => rotate(!auto)
   function setZoom(value: number) {
-    zoom = cap(value, 1, 2.24)
+    zoom = cap(value, 1, maxZoom)
     minus.disabled = zoom <= 1
-    plus.disabled = zoom >= 2.24
+    plus.disabled = zoom >= maxZoom
     document.body.classList.toggle('zoomed', zoom > 1.1)
     redraw()
+  }
+  const frameHeight = () => Math.max(innerHeight < 560 ? 12.1 : 11.16, (7.53 * innerHeight) / innerWidth)
+  const center = () => 3.76 - Math.max(0, 0.8 - innerWidth / innerHeight) * 1.24
+  const vertical = (z: number) => 0.46 + Math.min(3.45, (z - 1) * 2.12)
+  function zoomAt(value: number, x: number, y: number) {
+    const old = zoom
+    setZoom(value)
+    if (old === zoom) return
+    // Move the viewing axis towards the branch under the pinch midpoint.
+    // Approximate its depth using the local radius of the cone.
+    const h = center() + lift * vertical(old)
+    const dy = (0.5 - y / innerHeight) * frameHeight()
+    const r = Math.max(0.8, radius(h + dy / old) + 0.36)
+    const shift = (1 / old - 1 / zoom) * (1 - r / 15.85)
+    angle += (((x - innerWidth / 2) / innerHeight) * frameHeight() * shift) / r
+    lift = zoom === 1 ? 0 : cap((h - center() + dy * shift) / vertical(zoom), -1, 1)
+  }
+  function range(limit: number) {
+    if (maxZoom === limit) return
+    maxZoom = limit
+    setZoom(zoom)
   }
   function home() {
     rotate(false)
@@ -43,15 +66,29 @@ export function orbit(
     lift = 0
     setZoom(1)
   }
-  minus.onclick = () => setZoom(zoom - 0.32)
-  plus.onclick = () => setZoom(zoom + 0.32)
+  function reveal({ angle: azimuth, y, depth }: { angle: number; y: number; depth: number }) {
+    rotate(false)
+    const delta = azimuth - yaw
+    if (maxZoom > 5 || Math.cos(delta) < 0.4) angle = yaw + Math.atan2(Math.sin(delta), Math.cos(delta))
+    lift = 0
+    if (maxZoom > 5) {
+      // Centre a new wish even on a densely populated tree. The point is
+      // on the near surface, in front of the camera's usual look-at axis.
+      const t = (radius(y) + depth) / 15.85
+      const dy = y - center() * (1 - t) - 2.64 * t
+      lift = cap(dy / (vertical(maxZoom) * (1 - t) + (dy > 0 ? 3.86 : 0.84) * t), -1, 1)
+    }
+    setZoom(maxZoom > 5 ? maxZoom : 1)
+  }
+  minus.onclick = () => setZoom(zoom / 1.32)
+  plus.onclick = () => setZoom(zoom * 1.32)
   $('#reset').onclick = home
   setZoom(1)
   stage.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault()
-      setZoom(zoom * Math.exp(-e.deltaY * 0.00158))
+      zoomAt(zoom * Math.exp(-e.deltaY * 0.00158), e.clientX, e.clientY)
     },
     { passive: false },
   )
@@ -91,15 +128,22 @@ export function orbit(
     points.set(e.pointerId, e)
     if (span > 3) {
       dragged = true
-      setZoom((zoom * distance()) / span)
+      const [a, b] = [...points.values()]
+      zoomAt((zoom * distance()) / span, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
       return
     }
     if (!dragged && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 5) return
     dragged = true
     stage.classList.add('dragging')
     document.body.classList.add('explored')
-    angle -= ((e.clientX - prev.clientX) * 4.85) / Math.max(innerWidth, 400)
-    lift = cap(lift + ((e.clientY - prev.clientY) * 2.4) / innerHeight, -1, 1)
+    angle -=
+      ((e.clientX - prev.clientX) * 4.85) /
+      (Math.max(innerWidth, 400) * Math.max(Math.sqrt(scale), scale / 2.24))
+    lift = cap(
+      lift + ((e.clientY - prev.clientY) * 2.4) / (innerHeight * Math.max(Math.sqrt(scale), scale / 2.24)),
+      -1,
+      1,
+    )
     redraw()
   }
   stage.onlostpointercapture =
@@ -124,18 +168,18 @@ export function orbit(
     if (document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       rotate(false)
-      angle += e.key === 'ArrowLeft' ? -0.41 : 0.41
+      angle += (e.key === 'ArrowLeft' ? -0.41 : 0.41) / Math.max(1, zoom / 5)
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      lift = cap(lift + (e.key === 'ArrowUp' ? 0.21 : -0.21), -1, 1)
+      lift = cap(lift + (e.key === 'ArrowUp' ? 0.21 : -0.21) / Math.max(1, zoom / 5), -1, 1)
       redraw()
-    } else if (e.key === '+' || e.key === '=') setZoom(zoom + 0.32)
-    else if (e.key === '-') setZoom(zoom - 0.32)
+    } else if (e.key === '+' || e.key === '=') setZoom(zoom * 1.32)
+    else if (e.key === '-') setZoom(zoom / 1.32)
     else if (e.key === 'Home') home()
   })
   $('#sheet').addEventListener('close', redraw)
   function update(dt: number) {
     const rotating = auto && !document.querySelector('dialog[open]')
-    if (rotating) angle += dt * 0.119
+    if (rotating) angle += (dt * 0.119) / Math.max(1, scale / 5)
     const k = reduced.matches || (dragged && points.size > 0) ? 1 : 1 - Math.exp(-dt * 12)
     const damp = (a: number, b: number) => (Math.abs(b - a) < 0.00031 ? b : a + (b - a) * k)
     yaw = damp(yaw, angle)
@@ -143,12 +187,12 @@ export function orbit(
     scale = damp(scale, zoom)
     const aspect = innerWidth / innerHeight
     camera.aspect = aspect
-    const frame = Math.max(innerHeight < 560 ? 12.1 : 11.16, 7.53 / aspect)
+    const frame = frameHeight()
     const distance = 15.85
     // Vary focal length to keep the tree inside a portrait frame without
     // walking the camera through the village behind the viewer.
     camera.fov = (2 * Math.atan((frame * 0.5) / distance / scale) * 180) / Math.PI
-    const target = 3.76 - Math.max(0, 0.8 - aspect) * 1.24 + pitch * (0.46 + (scale - 1) * 2.12)
+    const target = center() + pitch * vertical(scale)
     camera.position.set(
       Math.sin(yaw) * distance,
       2.64 + pitch * (pitch > 0 ? 3.86 : 0.84),
@@ -159,5 +203,5 @@ export function orbit(
     camera.updateMatrixWorld()
     return { yaw, active: rotating || yaw !== angle || pitch !== lift || scale !== zoom }
   }
-  return { camera, home, update }
+  return { camera, home, reveal, range, update }
 }

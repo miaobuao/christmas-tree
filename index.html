@@ -1,49 +1,48 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#051329" />
-    <meta name="description" content="在雪夜的小镇，挂一封信、一张照片，或送一份会点亮夜空的圣诞礼物。" />
-    <link rel="icon" href="/tree.svg" type="image/svg+xml" />
-    <link rel="preload" href="/art/noel-lights.webp" as="image" media="(aspect-ratio > 4/5)" />
-    <link rel="preload" href="/art/noel-lights-portrait.webp" as="image" media="(aspect-ratio <= 4/5)" />
-    <link rel="preload" href="/fonts/great-vibes.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/song-ui.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/src/classic.css" />
+    <meta charset="utf-8" />
+    <meta name="theme-color" content="#041229" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta
+      name="description"
+      content="环绕雪夜里的圣诞树，挂上留言、照片和礼物，在星空下拆开一场极光或烟花。"
+    />
     <title>圣诞心愿树 · The Wishing Tree</title>
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/song-ui.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/three/style.css" />
   </head>
   <body>
-    <main id="world">
-      <div id="frame">
-        <picture>
-          <source media="(aspect-ratio <= 4/5)" srcset="/art/noel-lights-portrait.webp" />
-          <img
-            id="village"
-            src="/art/noel-lights.webp"
-            alt="雪夜小镇中一棵缀满灯火的圣诞树"
-            fetchpriority="high"
-          />
-        </picture>
-        <div class="vignette"></div>
-        <div id="aurora" hidden aria-hidden="true"></div>
-        <button id="star" type="button" aria-label="点亮树顶星，许一场流星雨" title="许一场流星雨"></button>
-        <div id="ornaments" role="group" aria-label="枝头的心愿"></div>
+    <main id="stage" aria-label="可环绕的立体圣诞树">
+      <canvas id="winter" aria-label="拖动环绕，双指或滚轮缩放"></canvas>
+      <div class="shade"></div>
+      <div id="targets" aria-label="枝头的心愿" role="group"></div>
+      <div id="welcome">
+        <p>正在点亮圣诞树…</p>
+        <button id="retry" hidden>重新加载</button>
       </div>
-      <canvas id="magic" aria-hidden="true"></canvas>
     </main>
     <header>
       <div class="brand">
-        <img src="/tree.svg" alt="" width="42" height="49" />
+        <svg
+          class="seal"
+          viewBox="0 0 44 48"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.45"
+          stroke-linejoin="round"
+        >
+          <path d="M22 1l1.7 5.7 5.8 1.2-5 3.6.4 6-3-3-4.8 2.7 1.5-5.8-4-3.8 5.5-.7Z" fill="currentColor" />
+          <path d="m20 17-9 10 20-5-6-6M16 26 7 36l29-8-6-6M13 35 2 46l40-10-8-7M22 42v6" />
+          <path d="M39 6v10m-4-5h8M6 12v7m-3-3h6" />
+        </svg>
         <div>
           <h1>圣诞心愿树</h1>
           <span>THE WISHING TREE</span>
         </div>
       </div>
       <nav aria-label="场景控制">
-        <a href="/3d/" class="glass version" aria-label="进入 3D 版" title="进入 3D 版" data-icon="cube"
-          >3D</a
-        >
         <button
           class="glass round"
           id="music"
@@ -64,21 +63,14 @@
         </button>
       </nav>
     </header>
-    <section class="greeting" aria-label="圣诞快乐">
-      <div class="script" lang="en">
-        <span>Merry</span> <span>Christmas</span> <i class="spark s1"></i><i class="spark s2"></i
-        ><i class="spark s3"></i><i class="spark s4"></i>
-      </div>
-      <div class="divider" aria-hidden="true" data-icon="snow"></div>
-      <p>愿所有美好，如期而至</p>
-    </section>
+
     <footer>
       <button id="book" class="glass" data-icon="book" aria-label="打开心愿簿">
         <span>心愿簿</span><small id="count"></small>
       </button>
       <section class="actions" aria-label="挂上心愿">
         <p class="hint">
-          <i class="spark"></i><span data-filled="点击树上的挂饰，查看心愿">挂上第一份心愿</span
+          <i class="spark"></i><span data-filled="拖动环绕 · 轻触挂饰">挂上第一份心愿</span
           ><i class="spark"></i>
         </p>
         <div class="dock glass">
@@ -88,6 +80,13 @@
         </div>
       </section>
       <div class="zoom glass" role="group" aria-label="缩放">
+        <button
+          id="spin"
+          data-icon="spin"
+          aria-label="自动环绕"
+          title="自动环绕"
+          aria-pressed="false"
+        ></button>
         <button id="minus" data-icon="minus" aria-label="缩小" title="缩小"></button>
         <button id="reset" data-icon="focus" aria-label="回到全景" title="回到全景"></button>
         <button id="plus" data-icon="plus" aria-label="放大" title="放大"></button>
@@ -99,6 +98,6 @@
       <div id="content"></div>
     </dialog>
     <noscript>请开启 JavaScript，点亮你的圣诞树。</noscript>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/three/main.ts"></script>
   </body>
 </html>

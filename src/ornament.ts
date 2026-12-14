@@ -1,11 +1,10 @@
 import { isCharm, type Charm, isShape, type Ornament, type Wish } from './model'
 
-export function pendant(wish: Wish): Ornament | undefined {
+export function pendant(wish: Pick<Wish, 'shape' | 'kind'>): Ornament | undefined {
   return wish.kind !== 'gift' && isShape(wish.shape) && wish.shape !== 'classic' ? wish.shape : undefined
 }
 
-// One drawing for the picker, the illustrated tree, the book and the close-up.
-// The photograph is a separate image so it can be viewed outside the circular crop.
+// Small icons for the picker and book.
 let serial = 0
 const radial = (count: number, part: string) =>
   Array.from(
@@ -44,15 +43,10 @@ function outline(shape: Ornament, gold: string, cold: string, red: string) {
   )
 }
 
-export function ornamentArt(
-  shape: Ornament,
-  photo?: string,
-  extra = '',
-  miniature?: (type: Charm) => string,
-) {
+export function ornamentArt(shape: Ornament, miniature: (type: Charm) => string, photo?: string) {
   if (isCharm(shape)) {
-    const src = miniature ? miniature(shape) : `/miniatures/${shape}.webp`
-    return `<span class="toy ${shape} ${extra}"><img alt="" draggable="false" src="${src}"></span>`
+    const src = miniature(shape)
+    return `<span class="toy ${shape}"><img alt="" draggable="false" src="${src}"></span>`
   }
   const id = 'gem' + ++serial
   const gold = `url(#${id}g)`,
@@ -60,7 +54,7 @@ export function ornamentArt(
     red = `url(#${id}r)`
   const rim = shape === 'snow' ? cold : gold
   const r = shape === 'ball' ? 54 : 45
-  return `<span class="jewel ${shape} ${extra}" style="--diameter:${r}%">
+  return `<span class="jewel ${shape}" style="--diameter:${r}%">
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <defs>
         <linearGradient id="${id}g" x2=".85" y2=".55">

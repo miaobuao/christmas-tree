@@ -1,5 +1,4 @@
-// The same transparent line of ink is placed on the classic paper and on
-// a plane in front of the 3D paper. Keep the original text for the reader.
+// Short caption for the hanging print. The reader lays out the full message.
 export function inscription(text: string, redraw?: () => void) {
   const canvas = document.createElement('canvas')
   canvas.className = 'inscription'

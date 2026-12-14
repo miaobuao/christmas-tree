@@ -88,7 +88,7 @@ function parcel(body: Model, lid: Model, ruby: boolean) {
   lid.group(V(0, 0.085, 0), 0, () => bow(lid, 0.357, band), -0.31)
 }
 
-export function keepsake(wish: Wish, material: Material) {
+export function keepsake(wish: Pick<Wish, 'kind' | 'gift' | 'shape'>, material: Material) {
   const b = new Model(),
     joint = new Model()
   const shape = pendant(wish)

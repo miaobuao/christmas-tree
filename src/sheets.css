@@ -278,9 +278,6 @@ dialog textarea::placeholder {
 .message:not(.with-photo) #pick small {
   display: none;
 }
-.print,
-.lettercard,
-.framed .body,
 .with-photo {
   color: #2c2332;
   background:
@@ -543,86 +540,8 @@ legend {
 .tools .remove {
   color: #c6cbd3;
 }
-.print {
-  display: table;
-  min-width: min(196px, 100%);
-  max-width: 100%;
-  padding: clamp(9px, 2vw, 14px);
-  margin: auto;
-  position: relative;
-  transform: rotate(-1deg);
-}
-.print::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -9px;
-  translate: -50%;
-  rotate: 4deg;
-  width: 69px;
-  height: 19px;
-  background: linear-gradient(113deg, #dfb67da1, #f4d297b8, #e7c1829c);
-  clip-path: polygon(0 0, 100% 0, 98% 30%, 100% 60%, 97% 80%, 100% 100%, 0 100%, 2% 71%, 0 50%, 3% 20%);
-  pointer-events: none;
-}
-.portrait {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin: auto;
-  cursor: zoom-in;
-  outline-color: #996323;
-}
-.print .portrait img {
-  display: block;
-  max-width: 100%;
-  max-height: 52dvh;
-  object-fit: contain;
-  box-shadow: 0 0 1px #311e1399;
-}
-.print .body {
-  width: 0;
-  min-width: 100%;
-  padding: 15px 4px 5px;
-  font: 400 clamp(20px, 5vw, 24px)/1.54 var(--pen);
-  color: #2f243b;
-  letter-spacing: 0.038em;
-  transform: rotate(-0.6deg);
-}
-.print.long {
-  transform: none;
-}
-.print.long .body {
-  font-size: 19px;
-  text-align: start;
-  transform: none;
-  padding-inline: 3px;
-  line-height: 1.72;
-}
-.print:has(.body[hidden]) {
-  padding-bottom: clamp(28px, 5vh, 46px);
-}
-.print + .from {
-  margin-top: 23px;
-}
 dialog.photo.expanded {
   width: min(96vw, 1350px);
-}
-.expanded .print {
-  transform: none;
-}
-.expanded .portrait {
-  cursor: zoom-out;
-}
-.expanded .portrait img {
-  max-height: 74dvh;
-}
-
-.parcel {
-  position: relative;
-  width: min(65vw, 41dvh, 310px);
-  aspect-ratio: 1;
-  margin: 0 auto 20px;
 }
 .parcel::before {
   content: '';
@@ -632,25 +551,11 @@ dialog.photo.expanded {
   background: repeating-conic-gradient(#ffcf8b 0deg, transparent 9deg, transparent 15deg);
   mask-image: radial-gradient(closest-side, black, transparent);
 }
-.parcel img {
-  width: 100%;
-  filter: drop-shadow(0 0 21px #ffc85461);
-  animation: float 3s ease-in-out infinite alternate;
-}
-@keyframes float {
-  from {
-    transform: rotate(-6deg);
-  }
-  to {
-    transform: translateY(-9px) rotate(4deg);
-  }
-}
 .reader.gift .primary {
   width: min(235px, 76vw);
   margin: 22px auto 0;
 }
-.reading-gift footer,
-.reading-gift .greeting {
+.reading-gift footer {
   opacity: 0;
 }
 dialog.unwrapped {

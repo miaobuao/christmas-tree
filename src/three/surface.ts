@@ -12,8 +12,12 @@ export function surfaces(studio = false) {
       varying vec3 point,N;
       void main() {
         tint=pigment;
-        N=mat3(modelMatrix)*normal;
-        vec4 p=modelMatrix*vec4(position,1.);
+        mat4 world = modelMatrix;
+        #ifdef USE_INSTANCING
+          world *= instanceMatrix;
+        #endif
+        N=mat3(world)*normal;
+        vec4 p=world*vec4(position,1.);
         point=p.xyz;
         gl_Position=projectionMatrix*viewMatrix*p;
       }

@@ -5,6 +5,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  Raycaster,
   PlaneGeometry,
   TextureLoader,
   type PerspectiveCamera,
@@ -12,47 +13,20 @@ import {
   type Scene,
 } from 'three'
 import type { Wish } from '../model'
+import type { Pin } from '../branches'
 import { kinds, hangingScale, isCharm } from '../model'
 import { pendant } from '../ornament'
 import { inscription } from '../inscription'
-import { $, cap } from '../dom'
-import type { SheetImages } from '../sheets'
+import { $, cap, toast } from '../dom'
+import { api, photoUrl } from '../api'
 import { Model, polar, V, finish, type Vec } from './geometry'
 import { closeups } from './focus'
-import { radius, crown } from './tree'
+import { radius, crown, sprig, type Bough } from './tree'
 import { keepsake } from './keepsake'
 
-// Seven staggered tiers, spread across the projected width, with a second
-// set of positions facing away from the opening camera.
-const front = [
-  [-0.54, 6.37],
-  [0.59, 6.07],
-  [-0.72, 5.51],
-  [0.23, 5.31],
-  [-0.99, 4.65],
-  [-0.22, 4.74],
-  [0.85, 4.64],
-  [-1.03, 3.82],
-  [-0.36, 3.87],
-  [0.22, 4.02],
-  [1, 3.77],
-  [-0.97, 3.06],
-  [-0.22, 3.13],
-  [0.405, 3.27],
-  [1.063, 2.97],
-  [-1.044, 2.247],
-  [-0.37, 2.37],
-  [0.271, 2.452],
-  [0.977, 2.181],
-  [-1.027, 1.416],
-  [-0.505, 1.532],
-  [-0.033, 1.657],
-  [0.472, 1.512],
-  [0.989, 1.318],
-]
-const order = [9, 4, 14, 16, 1, 22, 7, 6, 12, 3, 18, 20, 0, 17, 11, 10, 5, 23, 2, 15, 8, 21, 13, 19]
-const branches = [...front, ...front.map(([a, y]) => [a + Math.PI, y])]
-const priority = [...order, ...order.map((i) => i + front.length)]
+import { instances } from './instances'
+import { branchFor } from './placement'
+
 const scratch = V()
 function project(
   button: HTMLButtonElement,
@@ -71,17 +45,60 @@ function project(
     36,
     184,
   )
+  button.style.zIndex = String(Math.round(10000 * (1 - scratch.z)))
   button.style.left = (scratch.x + 1) * 50 + '%'
   button.style.top = (1 - scratch.y) * 50 + '%'
   button.style.width = button.style.height = size + 'px'
 }
 
-function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: () => void) {
+// Pick a point on the actual casting once per design, including the candy
+// cane's curved top and the photo clip. The ornament turns about this point.
+function rig(wish: Pin, material: Material) {
+  const base = keepsake(wish, material)
   const shape = pendant(wish)
-  const { mesh, mount } = keepsake(wish, material)
+  const letter = !shape && wish.kind === 'message'
+  const start = V(shape === 'candy' ? 0.1 : 0, 1, letter ? -0.045 : 0)
+  base.mesh.updateMatrixWorld(true)
+  const ray = new Raycaster(start, V(0, -1, 0))
+  const eye = ray.intersectObject(base.mesh, true)[0]?.point ?? V()
+  const length = 0.735 - eye.y
+  const thread = new Model()
+  const knot = V(0, -length, 0)
+  thread.rod(V(), knot, 0.008, 0xffcd77, finish.gilt)
+  thread.ball(knot, 0.018, 0xffc457, finish.gilt)
+  thread.ring(V(0, -length + 0.027, 0), 0.028, 0xf5b446)
+  return { ...base, eye, length, thread: thread.mesh(material).geometry }
+}
+
+function ornament(
+  wish: Pin | Wish,
+  template: ReturnType<typeof rig>,
+  scene: Scene,
+  onLoad: () => void,
+  diameter?: number,
+) {
+  const shape = pendant(wish)
+  const { eye, length, thread, mount } = template
+  const mesh = template.mesh.clone()
+  const hinge = mesh.getObjectByName('hinge') as Mesh | undefined
+  const pivot = new Group()
+  const knot = new Group()
+  const { angle, y, size, depth } = branchFor(wish.id)
+  const scale = diameter ? diameter * 0.91 : hangingScale(wish.shape, wish.kind) * size * (y > 5 ? 0.92 : 1)
+  pivot.position.copy(polar(angle, y + scale * 0.735, radius(y) + depth))
+  pivot.rotation.y = angle
+  pivot.scale.setScalar(scale)
+  knot.position.y = -length
+  mesh.position.copy(eye).negate()
+  pivot.add(knot)
+  knot.add(mesh)
+  // The skeleton is kept outside the scene. Only its instance transforms
+  // and, for a photo, the individual textured surfaces go to the renderer.
+  let photo: Group | undefined
+  let captionTimer = 0
   const prints: Mesh<BufferGeometry, MeshBasicMaterial>[] = []
   if (wish.kind === 'photo' && (!shape || !isCharm(shape))) {
-    const tex = new TextureLoader().load(images.art(wish), (texture) => {
+    const tex = new TextureLoader().load(photoUrl(wish.id, true), (texture) => {
       const ratio = texture.image.width / texture.image.height
       texture.repeat.set(Math.min(1, 1 / ratio), Math.min(1, ratio))
       texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2)
@@ -93,9 +110,13 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
     const image = new Mesh(face, imageMaterial)
     image.position.set(0, mount ? 0 : 0.041, mount?.z ?? 0.045)
     prints.push(image)
-    if (!mount && wish.text) {
+    photo = new Group()
+    photo.matrixAutoUpdate = false
+    photo.add(image)
+    scene.add(photo)
+    function printCaption(text: string) {
       const ink = new CanvasTexture(
-        inscription(wish.text, () => {
+        inscription(text, () => {
           ink.needsUpdate = true
           onLoad()
         }),
@@ -106,19 +127,27 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
       )
       caption.position.set(0, -0.386, 0.029)
       prints.push(caption)
+      photo!.add(caption)
     }
-    mesh.add(...prints)
+    if (!mount && wish.text) printCaption(wish.text)
+    if (!mount && !('mine' in wish)) {
+      // Dense pages omit messages. Wait until a print stays in view before
+      // loading its inscription to avoid fetching every photo while panning.
+      captionTimer = window.setTimeout(async () => {
+        try {
+          const { text } = await api<Wish>('/' + wish.id)
+          if (!text || !button.isConnected) return
+          button.setAttribute('aria-description', text)
+          printCaption(text)
+          onLoad()
+        } catch {
+          // Tapping the print retries the complete wish.
+        }
+      }, 250)
+    }
   }
-  const cord = new Model()
-  cord.rod(V(0, -0.042, 0), V(0, 0.24, -0.51), 0.021, 0x644423)
-  cord.rod(V(0, 0, 0), V(0, -0.41, 0), 0.011, 0xffca61, finish.gilt)
-  cord.ball(V(), 0.039, 0xffda82, finish.light)
-  const thread = cord.mesh(material)
-  const pivot = new Group()
-  pivot.add(thread, mesh)
-  mesh.position.y = -0.661
   const button = document.createElement('button')
-  const desc = wish.author + '的' + kinds[wish.kind]
+  const desc = wish.author ? wish.author + '的' + kinds[wish.kind] : '打开' + kinds[wish.kind]
   button.dataset.id = String(wish.id)
   button.dataset.kind = wish.kind
   button.dataset.shape = shape ?? 'classic'
@@ -130,18 +159,25 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
   button.append(label)
   $('#targets').append(button)
   return {
+    wish,
+    angle,
     pivot,
+    knot,
     mesh,
     mount,
+    thread,
+    hinge,
+    photo,
     button,
-    point: V(),
-    slot: 0,
+    // A steady hit area follows the camera, independent of hover scaling
+    // and the small hanging animation underneath the loop.
+    point: polar(angle, y, radius(y) + depth).add(
+      V(-eye.x * scale, 0, -eye.z * scale).applyAxisAngle(V(0, 1, 0), angle),
+    ),
     dispose() {
+      clearTimeout(captionTimer)
       button.remove()
-      pivot.removeFromParent()
-      thread.geometry.dispose()
-      mesh.geometry.dispose()
-      ;(mesh.getObjectByName('hinge') as Mesh | undefined)?.geometry.dispose()
+      photo?.removeFromParent()
       for (const print of prints) {
         print.geometry.dispose()
         print.material.map?.dispose()
@@ -154,9 +190,9 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
 export function hanging(
   scene: Scene,
   material: Material,
-  images: SheetImages,
   redraw: () => void,
   camera: PerspectiveCamera,
+  boughs: Bough[],
 ) {
   const star = document.createElement('button')
   star.id = 'tip'
@@ -165,35 +201,89 @@ export function hanging(
   $('#targets').append(star)
   const tip = V(0, crown, 0)
   const objects = new Map<number, ReturnType<typeof ornament>>()
-  function place(items: Wish[], open: (wish: Wish, branch: HTMLElement) => void) {
-    const ordered = items.slice(0, priority.length)
-    const ids = new Set(ordered.map((item) => item.id))
+  const designs = new Map<string, ReturnType<typeof rig>>()
+  const parts = instances(scene, material)
+  let shoots: Mesh | undefined
+
+  let tap = 0
+  function place(items: (Wish | Pin)[], open: (wish: Wish, branch: HTMLElement) => void, diameter?: number) {
+    const ids = new Set(items.map((item) => item.id))
+    let changed = false
     objects.forEach((item, id) => {
       if (!ids.has(id)) {
         item.dispose()
         objects.delete(id)
+        changed = true
       }
     })
-    for (const [index, wish] of ordered.entries()) {
-      const slot = priority[index]
-      let item = objects.get(wish.id)
-      if (!item) {
-        item = ornament(wish, material, images, redraw)
-        objects.set(wish.id, item)
-        scene.add(item.pivot)
-        item.button.onmouseenter = item.button.onmouseleave = redraw
+    for (const wish of items) {
+      const existing = objects.get(wish.id)
+      if (existing) {
+        existing.wish = wish
+        continue
       }
-      item.button.onclick = () => open(wish, item.button)
-      item.slot = slot
-      const [a, y] = branches[slot]
-      const scale = hangingScale(wish.shape, wish.kind) * (y > 5 ? 0.92 : 1)
-      item.pivot.position.copy(polar(a, y + scale * 0.661, radius(y) + 0.365))
-      item.pivot.rotation.y = a
-      item.pivot.scale.setScalar(scale)
+      const shape = pendant(wish)
+      const key =
+        shape && isCharm(shape)
+          ? shape
+          : wish.kind === 'gift'
+            ? wish.gift === 'firework'
+              ? 'gold'
+              : 'ruby'
+            : wish.kind + '/' + (shape ?? '')
+      let template = designs.get(key)
+      if (!template) {
+        template = rig(wish, material)
+        designs.set(key, template)
+      }
+      const item = ornament(wish, template, scene, redraw, diameter)
+      objects.set(wish.id, item)
+      changed = true
+      item.button.onmouseenter = item.button.onmouseleave = redraw
+      item.button.onclick = async (event) => {
+        const ticket = ++tap
+        let picked = item
+        // Overlapping touch targets must not block the centre of a neighbour.
+        if (event.detail) {
+          let best = Infinity
+          for (const el of document.elementsFromPoint(event.clientX, event.clientY)) {
+            if (!(el instanceof HTMLButtonElement) || !el.dataset.id) continue
+            const candidate = objects.get(Number(el.dataset.id))
+            if (!candidate) continue
+            const box = el.getBoundingClientRect()
+            const d = Math.hypot(
+              box.x + box.width / 2 - event.clientX,
+              box.y + box.height / 2 - event.clientY,
+            )
+            if (d < best) {
+              best = d
+              picked = candidate
+            }
+          }
+        }
+        try {
+          const data = 'mine' in picked.wish ? picked.wish : await api<Wish>('/' + picked.wish.id)
+          if (ticket === tap && picked.button.isConnected && !document.querySelector('dialog[open]'))
+            open(data, picked.button)
+        } catch (err) {
+          if (ticket === tap) toast(err instanceof Error ? err.message : '无法读取这份心愿')
+        }
+      }
     }
-    redraw()
+    if (changed) {
+      shoots?.removeFromParent()
+      shoots?.geometry.dispose()
+      shoots = undefined
+      if (objects.size) {
+        const wood = new Model()
+        for (const [id, item] of objects)
+          sprig(wood, boughs, item.pivot.position, item.angle, id, diameter ? diameter / 0.64 : 1)
+        shoots = wood.mesh(material)
+        scene.add(shoots)
+      }
+      redraw()
+    }
   }
-
   const focus = closeups(camera)
   function lift(wish: Wish, fromTree: boolean) {
     const item = fromTree ? objects.get(wish.id) : undefined
@@ -212,24 +302,35 @@ export function hanging(
   }
 
   function draw(azimuth: number, t: number) {
-    for (const { slot, pivot, mesh, point, button } of objects.values()) {
-      const [a] = branches[slot]
-      const diff = azimuth - a
-      mesh.rotation.y = 0.75 * Math.sin(diff) + (slot % 2 ? 0.102 : -0.116)
-      mesh.rotation.z = (slot % 2 ? -0.135 : 0.154) + 0.046 * Math.sin(t * 1.33 + slot * 3)
-      pivot.rotation.z = 0.024 * Math.sin(t + slot * 2.47)
-      mesh.scale.setScalar(button.matches(':hover,:focus-visible') ? 1.144 : 1)
-      mesh.getWorldPosition(point)
-      const facing = Math.cos(diff) > 0.28
+    parts.begin()
+    for (const [id, item] of objects) {
+      const { angle, pivot, knot, mesh, hinge, point, button, thread, photo } = item
+      const diff = azimuth - angle
+      knot.rotation.y = 0.75 * Math.sin(diff) + (id % 2 ? 0.102 : -0.116)
+      knot.rotation.z = (id % 2 ? -0.08 : 0.082) + 0.035 * Math.sin(t * 1.33 + id * 3)
+      pivot.rotation.z = 0.024 * Math.sin(t + id * 2.47)
+      knot.scale.setScalar(button.matches(':hover,:focus-visible') ? 1.12 : 1)
+      pivot.updateMatrixWorld(true)
+      if (photo) {
+        photo.visible = pivot.visible
+        photo.matrix.copy(mesh.matrixWorld)
+        photo.matrixWorldNeedsUpdate = true
+      }
+      if (pivot.visible) {
+        parts.add(thread, pivot.matrixWorld)
+        parts.add(mesh.geometry, mesh.matrixWorld)
+        if (hinge) parts.add(hinge.geometry, hinge.matrixWorld)
+      }
       project(
         button,
         point,
         camera,
         pivot.scale.x *
           (button.dataset.shape !== 'classic' ? 1.02 : button.dataset.kind === 'photo' ? 0.99 : 0.92),
-        facing,
+        Math.cos(diff) > 0.28,
       )
     }
+    parts.end()
     project(star, tip, camera, 1.12, true)
   }
   return { star, place, draw, lift }

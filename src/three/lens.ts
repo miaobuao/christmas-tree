@@ -1,6 +1,7 @@
 import {
   DepthTexture,
   Mesh,
+  Matrix4,
   OrthographicCamera,
   PlaneGeometry,
   Scene,
@@ -41,7 +42,8 @@ const diffuse = `
 const lens = `
   uniform sampler2D frame,depth,lights;
   uniform vec2 planes, stepSize;
-  uniform float aperture;
+  uniform float aperture,macroFocus;
+  uniform mat4 unproject;
   varying vec2 coord;
   vec3 halation(vec2 uv){
     vec2 d=stepSize*8.;
@@ -59,6 +61,14 @@ const lens = `
     // Focus spans the whole tree. Soften the foreground rail and distant
     // buildings, protecting the star field and the silhouettes of needles.
     float circle=1.7*(1.-smoothstep(6.,12.,distance))+smoothstep(18.,41.,distance);
+    if(macroFocus>0. && z<.99999) {
+      // Keep the outer ring of ornaments sharp, soften the large needles
+      // behind it when the camera is looking into a tiny patch of the tree.
+      vec4 world=unproject*vec4(vec3(coord,z)*2.-1.,1.);
+      vec3 p=world.xyz/world.w;
+      float layer=length(p.xz)-(.12+.421*(7.53-p.y));
+      circle+=macroFocus*(1.-smoothstep(.12,.29,layer));
+    }
     if(z>=.99999)circle=.14;
     vec3 c=texture2D(frame,coord).rgb;
     if(circle>.18){
@@ -89,6 +99,8 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
   const lights = new WebGLRenderTarget(1, 1, { depthBuffer: false })
   const stepSize = new Vector2()
   const aperture = { value: 1 }
+  const unproject = { value: new Matrix4() }
+  const macroFocus = { value: 0 }
   const common = { frame: { value: frame.texture }, stepSize: { value: stepSize } }
   const blur = new ShaderMaterial({ vertexShader, fragmentShader: diffuse, uniforms: common })
   const finish = new ShaderMaterial({
@@ -99,6 +111,8 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
       depth: { value: depth },
       lights: { value: lights.texture },
       aperture,
+      unproject,
+      macroFocus,
       planes: { value: new Vector2(camera.near, camera.far) },
     },
   })
@@ -113,6 +127,9 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
     aperture.value = Math.max(1.25, Math.min(w, h) * 0.0027)
   }
   function render(scene: Scene) {
+    macroFocus.value = Math.min(3.5, Math.max(0, (camera.projectionMatrix.elements[5] - 45) * 0.032))
+    if (macroFocus.value > 0)
+      unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
     renderer.setRenderTarget(frame)
     renderer.render(scene, camera)
     renderer.setRenderTarget(lights)

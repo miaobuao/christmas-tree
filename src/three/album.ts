@@ -6,9 +6,8 @@ import { Model } from './geometry'
 import { trinket } from './trinkets'
 import { surfaces } from './surface'
 
-// Render the matching miniature only when the book or reader first needs
-// that icon. Uploaded photos always use the same URL in both frontends.
-export function album(renderer: WebGLRenderer, renderTree: () => void): SheetImages {
+// Render the picker and book thumbnails on demand.
+export function album(renderer: WebGLRenderer, renderTree: () => void): Omit<SheetImages, 'lift'> {
   let tray: ReturnType<typeof miniatures> | undefined
   const icons = new Map<string, string>()
   function shoot(subject: 'message' | 'ruby' | 'gold') {

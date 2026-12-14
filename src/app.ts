@@ -1,12 +1,20 @@
-import { list, listen } from './api'
+import { list, listen, loadBranches } from './api'
+import { designCode, type Branches, type Change } from './branches'
 import { $, toast } from './dom'
 import { initIcons, icon } from './icons'
 import type { Show, Wish } from './model'
 import { music } from './music'
 import { sheets, type SheetImages } from './sheets'
 
+// Above this draw budget each wish still has its own position and pick ID.
+// Only its representation and whether we fetch the text up front change.
+export const detailBudget = 384
+export type OpenWish = (wish: Wish, branch: HTMLElement) => void
 interface TreeView {
-  place(items: Wish[], open: (wish: Wish, branch: HTMLElement) => void, latest?: Wish): void
+  place(items: Wish[], open: OpenWish): void
+  index(pages: Branches[], open: OpenWish): number
+  patch(change: Change): number
+  reveal(id: number): void
   play(effect: Show): void
   images: SheetImages
 }
@@ -18,8 +26,11 @@ export function mount(view: TreeView) {
   const hint = $('.hint [data-filled]')
   const emptyHint = hint.textContent
   let items: Wish[] = []
-  let request = 0
-  let wasOffline = false
+  let dense = false,
+    wasOffline = false
+  let pending: Change[] | undefined
+  let request: AbortController | undefined
+  let timer = 0
   const read = sheets({ refresh, play, chime, images: view.images })
 
   function play(effect: Show) {
@@ -31,38 +42,96 @@ export function mount(view: TreeView) {
     chime()
     read(wish, branch)
   }
-  function render() {
-    hint.textContent = items.length ? hint.dataset.filled! : emptyHint
-    view.place(items, open)
+  function count(total: number) {
+    $('#count').textContent = String(total)
+    document.body.classList.toggle('crowded', total >= 10000)
+    hint.textContent = total ? hint.dataset.filled! : emptyHint
   }
-  async function refresh(latest?: Wish) {
-    const seq = ++request
+  function schedule(delay: number) {
+    clearTimeout(timer)
+    timer = window.setTimeout(refresh, delay)
+  }
+  function update(change: Change) {
+    pending?.push(change)
+    if (dense) {
+      const total = view.patch(change)
+      count(total)
+      if (!pending && total <= detailBudget) schedule(200)
+    } else if (!pending) schedule(150)
+  }
+
+  async function refresh(edit?: Wish | number) {
+    const latest = typeof edit === 'object' ? edit : undefined
     if (latest) {
       document.body.classList.add('explored')
-      items = [latest, ...items.filter((item) => item.id !== latest.id)]
-      view.place(items, open, latest)
+      view.reveal(latest.id)
     }
+    if (dense && edit !== undefined) {
+      update(typeof edit === 'number' ? { id: edit, code: -1 } : { id: edit.id, code: designCode(edit) })
+      return
+    }
+    clearTimeout(timer)
+    request?.abort()
+    const { signal } = (request = new AbortController())
+    const updates: Change[] = (pending = [])
+    if (latest) {
+      items = [latest, ...items.filter((item) => item.id !== latest.id)]
+      view.place(items, open)
+    }
+    $('#targets').setAttribute('aria-busy', 'true')
     try {
-      const page = await list()
-      if (seq !== request) return
-      items = page.items
-      $('#count').textContent = String(page.total)
-      render()
+      let page = await list()
+      if (signal.aborted) return
+      count(page.total)
+      if (!dense && !items.length && page.more) view.place(page.items, open)
+      if (page.total > detailBudget) {
+        const pages = await loadBranches(signal, (loaded) => {
+          if (!dense)
+            hint.textContent = `正在挂上心愿 · ${Math.min(99, Math.floor((loaded * 100) / page.total))}%`
+        })
+        if (signal.aborted) return
+        dense = true
+        items = []
+        let total = view.index(pages, open)
+        for (const change of updates) total = view.patch(change)
+        count(total)
+        if (total <= detailBudget) schedule(200)
+      } else {
+        const next = [...page.items]
+        let before = Number.MAX_SAFE_INTEGER
+        while (page.more) {
+          const cursor = page.items.at(-1)?.id
+          if (!cursor || cursor >= before) throw new Error('Invalid wish cursor')
+          before = cursor
+          page = await list('all', before)
+          if (signal.aborted) return
+          next.push(...page.items)
+        }
+        dense = false
+        items = next
+        view.place(items, open)
+        count(items.length)
+        if (updates.length) schedule(150)
+      }
       wasOffline = false
     } catch {
+      if (signal.aborted) return
+      if (!dense) hint.textContent = items.length ? hint.dataset.filled! : emptyHint
       if (!wasOffline)
-        toast(items.length ? '连接暂时中断，正在展示上次的心愿。' : '暂时无法读取心愿，正在重新连接。')
+        toast(
+          dense || items.length ? '连接暂时中断，正在展示上次的心愿。' : '暂时无法读取心愿，正在重新连接。',
+        )
       wasOffline = true
+      schedule(5000)
+    } finally {
+      if (!signal.aborted) {
+        pending = undefined
+        $('#targets').setAttribute('aria-busy', 'false')
+      }
     }
   }
-  render()
-  void refresh()
-  let timer = 0
-  listen(() => {
-    clearTimeout(timer)
-    timer = window.setTimeout(refresh, 220)
-  })
-  return { render, play }
+  listen(refresh, update)
+  return { play }
 }
 
 function setupFullscreen() {

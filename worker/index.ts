@@ -1,3 +1,4 @@
+import { batchSize, designCode, encode, type Change, type Design } from '../src/branches'
 import { DurableObject } from 'cloudflare:workers'
 import { kinds, limits, shows, isShape, type Kind, type Page, type Show, type Wish } from '../src/model'
 
@@ -149,11 +150,25 @@ export class ChristmasTree extends DurableObject<Env> {
     } satisfies Page)
   }
 
-  private notify() {
-    // Broadcast an invalidation only. Each viewer fetches their own 'mine' flags.
+  private branches(url: URL) {
+    const before = Number(url.searchParams.get('before') || Number.MAX_SAFE_INTEGER)
+    if (!Number.isSafeInteger(before) || before <= 0) return error('页码有误。', 400)
+    const rows = this.sql.exec<Design & { id: number }>(
+      `SELECT w.id, w.kind, w.gift, COALESCE(p.shape, 'classic') AS shape
+         FROM wishes w LEFT JOIN pendants p ON p.id = w.id
+         WHERE w.id < ? ORDER BY w.id DESC LIMIT ?`,
+      before,
+      batchSize,
+    )
+    return json(encode(rows))
+  }
+
+  private notify(change: Change) {
+    // Only public placement information is broadcast. Ownership stays per viewer.
+    const data = JSON.stringify(change)
     for (const socket of this.ctx.getWebSockets()) {
       try {
-        socket.send('changed')
+        socket.send(data)
       } catch {
         /* client disconnected */
       }
@@ -212,7 +227,7 @@ export class ChristmasTree extends DurableObject<Env> {
       'Set-Cookie',
       `tree_owner=${token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}`,
     )
-    this.notify()
+    this.notify({ id, code: designCode({ kind, shape, gift }) })
     return response
   }
 
@@ -224,6 +239,7 @@ export class ChristmasTree extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client })
     }
 
+    if (url.pathname === '/api/branches' && request.method === 'GET') return this.branches(url)
     const cookie = request.headers.get('Cookie') || ''
     const token = /(?:^|;\s*)tree_owner=([\da-f-]{36})(?:;|$)/.exec(cookie)?.[1] || crypto.randomUUID()
     const owner = await hash(token)
@@ -266,7 +282,7 @@ export class ChristmasTree extends DurableObject<Env> {
         return error('只能摘下自己挂的心愿。', 403)
       }
       this.sql.exec('DELETE FROM wishes WHERE id = ?', id)
-      this.notify()
+      this.notify({ id, code: -1 })
       return json({ ok: true })
     }
     return error('请求方式有误。', 405)

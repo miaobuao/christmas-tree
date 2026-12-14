@@ -36,13 +36,18 @@
   inset: 0;
   display: grid;
   place-content: center;
+  padding: 28px;
   text-align: center;
   background: #041028;
   color: var(--cream);
   font: 500 18px var(--song);
   letter-spacing: 0.14em;
 }
-#welcome a {
+#retry {
+  justify-self: center;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 10px 18px;
   font-size: 14px;
   letter-spacing: 0.1em;
   color: var(--gold);
@@ -132,6 +137,12 @@
   .hint {
     font-size: 11px;
     left: 42%;
+  }
+}
+@media (max-width: 460px) and (orientation: portrait) {
+  .crowded .hint {
+    left: 50%;
+    bottom: calc(100% + 54px + 2dvh);
   }
 }
 @media (max-width: 360px) {

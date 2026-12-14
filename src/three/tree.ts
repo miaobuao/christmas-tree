@@ -15,6 +15,7 @@ function spray(
   shade: number,
   rnd: () => number,
   amount: number,
+  scale = 1,
 ) {
   const lateral = V(-dir.z, 0, dir.x).normalize()
   const base = V(),
@@ -24,7 +25,7 @@ function spray(
   for (let i = 0; i < amount; i++) {
     const t = (i + rnd()) / amount
     const side = i % 2 ? 1 : -1
-    const reach = (0.07 + 0.104 * rnd()) * (1.14 - 0.48 * t)
+    const reach = (0.07 + 0.104 * rnd()) * (1.14 - 0.48 * t) * scale
     const across = side * (0.43 + rnd() * 0.59)
     const height = rnd() * 0.97 - 0.28
     base.copy(start).addScaledVector(dir, t * length)
@@ -36,8 +37,8 @@ function spray(
     normal.copy(lateral).multiplyScalar(across * 0.44)
     normal.y = 0.5 + height
     normal.addScaledVector(dir, 0.42).normalize()
-    edge.copy(base).addScaledVector(dir, 0.017 + rnd() * 0.017)
-    edge.y += 0.017 + rnd() * 0.022
+    edge.copy(base).addScaledVector(dir, (0.017 + rnd() * 0.017) * scale)
+    edge.y += (0.017 + rnd() * 0.022) * scale
     const green = [0x205044, 0x256350, 0x2d6a54, 0x3b7156, 0x38664c][Math.floor(rnd() * 5)]
     const k = shade * (0.77 + 0.36 * rnd())
     const a = tree.vertex(base, normal, 0x09261e, spruce, k)
@@ -71,7 +72,12 @@ function drift(b: Model, base: Vec, dir: Vec, len: number, w: number, rnd: () =>
   }
 }
 
-export function pine(b: Model) {
+export interface Bough {
+  mid: Vec
+  end: Vec
+}
+
+export function pine(b: Model, boughs: Bough[]) {
   const rnd = random(345)
   b.rod(V(), V(0, 7.61, 0), 0.23, 0x3d241a, 0, 0.12, 12)
   for (let layer = 0; layer < 15; layer++) {
@@ -90,6 +96,7 @@ export function pine(b: Model) {
       const position = (t: number) => polar(a, arch(t), r * t)
       const end = position(1)
       const mid = position(0.56)
+      boughs.push({ mid, end })
       b.rod(position(0), mid, 0.042, 0x2c2518, 0, 0.68, 5)
       b.rod(mid, end, 0.028, 0x1e3324, 0, 0.15, 5)
       // Dense secondary shoots are staggered along both sides of each stem.
@@ -204,4 +211,101 @@ export function topper(b: Model) {
   b.bulb(V(0, 0, 0.24), 2.86, 0xffdc81, 2)
   b.bulb(V(0, 0, -0.23), 3.2, 0xff9f2c, 1)
   b.bulb(V(0, 0, -0.24), 2.86, 0xffdc81, 2)
+}
+// Branches end at different depths. Start on the actual wood of the nearest
+// bough, extend a soft tip to the tie, and keep it still as the ornament swings.
+export function sprig(tree: Model, boughs: Bough[], hook: Vec, angle: number, id: number, scale = 1) {
+  const base = V()
+  const axis = V(),
+    nearest = V()
+  let distance = Infinity
+  for (const { mid, end } of boughs) {
+    axis.subVectors(end, mid)
+    const t = nearest.subVectors(hook, mid).dot(axis) / axis.lengthSq()
+    nearest.copy(mid).addScaledVector(axis, Math.max(0, Math.min(0.96, t)))
+    const d = nearest.distanceToSquared(hook)
+    if (d < distance) {
+      distance = d
+      base.copy(nearest)
+    }
+  }
+  const rnd = random(id * 73 + 271)
+  const outward = polar(angle, 0, 1)
+  const across = polar(angle + Math.PI / 2, 0, 1)
+  const length = Math.sqrt(distance)
+  // At macro scale one full branch can span dozens of screen widths.
+  // Grow the last few centimetres radially, then fan the needles out from
+  // the tip. Only the fine inner stem runs back to the parent bough.
+  if (scale < 0.32) {
+    const root = base.clone()
+    base.copy(hook).addScaledVector(outward, -Math.min(length * 0.8, 2.1 * scale))
+    base.addScaledVector(across, (rnd() - 0.5) * scale * 0.62)
+    base.y += scale * (0.22 + 0.31 * rnd())
+    const fork = root.clone().lerp(base, 0.68)
+    fork.y += length * 0.12
+    tree.rod(root, fork, 0.005 * scale, 0x183a31, spruce, 0.7)
+    tree.rod(fork, base, 0.0035 * scale, 0x214438, spruce, 0.62)
+  }
+  const elbow = base.clone().lerp(hook, 0.52)
+  const span = base.distanceTo(hook)
+  elbow.y += span * 0.09
+  elbow.addScaledVector(across, (rnd() - 0.5) * 0.19 * span)
+  const along = (f: number) =>
+    f < 0.52 ? base.clone().lerp(elbow, f / 0.52) : elbow.clone().lerp(hook, (f - 0.52) / 0.48)
+  if (scale < 0.32) {
+    for (let j = 0; j < 12; j++) {
+      const f = j / 12
+      const start = along(f * 0.86)
+      const side = (j % 2 ? -1 : 1) * (0.7 + rnd() * 0.48)
+      const dir = outward
+        .clone()
+        .multiplyScalar(0.28 + rnd() * 0.58)
+        .addScaledVector(across, side)
+      dir.y = 0.15 + rnd() * 0.65
+      const reach = (0.4 + rnd() * 0.56) * (1 - 0.65 * f) * scale
+      const stem = dir.normalize()
+      const edge = start.clone().addScaledVector(stem, reach)
+      tree.rod(start, edge, 0.009 * scale, 0x31452a, spruce, 0.2, 4)
+      spray(tree, start, stem, reach, 0.69 + 0.28 * rnd(), rnd, 32, scale * (1.9 - f))
+    }
+  }
+  const tip = hook.clone().addScaledVector(outward, 0.069 * scale)
+  tip.y += 0.025 * scale
+  tree.rod(base, elbow, 0.022 * scale, 0x48301c, 0, 0.72)
+  tree.rod(elbow, hook, 0.016 * scale, 0x334324, 0, 0.55)
+  tree.rod(hook, tip, 0.009 * scale, 0x385125, 0, 0.35)
+  const count = Math.max(4, Math.ceil(span * 9))
+  for (let j = 0; j < count; j++) {
+    const f = j / count
+    const p = along(f)
+    const direction = outward.clone().addScaledVector(across, (j % 2 ? 1 : -1) * (0.68 + rnd()))
+    direction.y = 0.08 + rnd() * 0.64
+    spray(
+      tree,
+      p,
+      direction.normalize(),
+      (0.18 + rnd() * 0.12) * (1 - f * 0.75) * scale,
+      0.86,
+      rnd,
+      12,
+      scale,
+    )
+  }
+  spray(
+    tree,
+    hook,
+    outward
+      .clone()
+      .add(V(0, 0.44, 0))
+      .normalize(),
+    0.075 * scale,
+    0.94,
+    rnd,
+    9,
+    scale,
+  )
+  tree.group(hook, angle, () => {
+    tree.ring(V(0, -0.009 * scale, 0), 0.026 * scale, 0xeabc62)
+    tree.ball(V(0, -0.032 * scale, 0), 0.014 * scale, 0xf9bd5b, gilt, 0.018 * scale, 0.014 * scale)
+  })
 }

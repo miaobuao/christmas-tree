@@ -15,8 +15,7 @@ export function ease(t: number) {
 
 type Base = ReturnType<typeof keepsake>
 
-// Clone just the rigid parts. The new camera shares their geometry with the
-// branch. For book entries that have aged off the tree, use the same builder.
+// Reuse the branch geometry, or build the same model for a direct link.
 function shell(wish: Wish, material: Material, source?: Base) {
   if (!source) return keepsake(wish, material)
   const mesh = source.mesh.clone(false)

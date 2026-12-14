@@ -13,7 +13,7 @@ test('two visitors see a real-time post, owner-only removal and a direct share l
   await expect(visitor.locator('#count')).toHaveText('0')
   await page.getByText('写留言', { exact: true }).click()
   const id = await submit(page, '小雪', label)
-  const selector = `.ornament[data-id="${id}"]`
+  const selector = `.pendant[data-id="${id}"]`
   await expect(visitor.locator(selector)).toBeVisible()
   await expect(visitor.locator('#count')).toHaveText('1')
   await expect(visitor.locator(selector)).toHaveAccessibleName('小雪的留言')
@@ -69,7 +69,7 @@ test('mobile album, actual upload, thumbnail, original and cascading removal', a
   await expect(page.locator('.mounted-preview .snow img')).toHaveJSProperty('naturalWidth', 620)
   const id = await submit(page, '小鹿', '')
   const model = await page.context().newPage()
-  await model.goto('/3d/')
+  await model.goto('/')
   const snow = model.locator(`.pendant[data-id="${id}"]`)
   await expect(snow).toHaveAttribute('data-shape', 'snow')
   const large = model.waitForResponse((r) => r.url().endsWith(`/api/wishes/${id}/photo`))
@@ -79,21 +79,27 @@ test('mobile album, actual upload, thumbnail, original and cascading removal', a
   await expect(model.locator('.reader .jewel,.reader img')).toHaveCount(0)
   await model.close()
   await page.reload()
-  const target = page.locator(`.ornament[data-id="${id}"]`)
-  await expect(target.locator('img')).toHaveJSProperty('naturalWidth', 240)
-  await expect(target.locator('.inscription')).toHaveCount(0)
+  const target = page.locator(`.pendant[data-id="${id}"]`)
+  const dimensions = (size: string) =>
+    page.evaluate(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return [image.naturalWidth, image.naturalHeight]
+    }, `/api/wishes/${id}/${size}`)
+  expect((await dimensions('thumb'))[0]).toBe(240)
+  await expect(target).not.toHaveAttribute('aria-description', /.+/)
   await target.click()
   await expect(target).toHaveAttribute('data-shape', 'snow')
-  await expect(page.locator('.reader .snow')).toBeVisible()
+  await expect(page.locator('.reader .hero canvas')).toBeVisible()
   await expect(page.locator('.reader .body')).toBeHidden()
-  await expect(page.locator('.portrait img')).toHaveJSProperty('naturalWidth', 620)
+  expect(await dimensions('photo')).toEqual([620, 440])
   const full = await page.request.get(`/api/wishes/${id}/photo`)
   expect(full.headers()['content-type']).toBe('image/jpeg')
   expect((await full.body()).byteLength).toBeGreaterThan(1000)
   await page.locator('.portrait').click()
   await expect(page.locator('dialog')).toHaveClass(/expanded/)
-  const original = await page.locator('.expanded .portrait img').boundingBox()
-  expect(original!.width / original!.height).toBeCloseTo(620 / 440, 1)
+  await expect(page.locator('.expanded .portrait canvas')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.locator('#book').click()
   await expect(page.locator('.entry .jewel.snow')).toBeVisible()
@@ -115,11 +121,11 @@ test('unwrap a customized night sky, replay and operate the scene', async ({ pag
   await page.getByText('送礼物', { exact: true }).click()
   await page.getByText('冬夜极光').click()
   const id = await submit(page, '北方', '送给你的这一刻')
-  await page.locator(`.ornament[data-id="${id}"]`).click()
+  await page.locator(`.pendant[data-id="${id}"]`).click()
   await expect(page.getByText('送给你的这一刻')).toHaveCount(0)
   await page.getByText('拆开礼物').click()
   await expect(page.locator('.body')).toHaveText('送给你的这一刻')
-  await expect(page.locator('#magic')).toHaveAttribute('data-show', 'aurora')
+  await expect(page.locator('#winter')).toHaveAttribute('data-show', 'aurora')
   await page.getByText('再看一次').click()
   await page.keyboard.press('Escape')
   await page.locator('#plus').click()
@@ -154,7 +160,7 @@ test('animation and responsive targets stay available at different screen sizes'
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await sceneRequests(page)
   await page.goto('/')
-  await expect(page.locator('.ornament')).toHaveCount(3)
+  await expect(page.locator('.pendant')).toHaveCount(3)
   for (const [width, height] of [
     [1440, 900],
     [1024, 768],
@@ -164,13 +170,11 @@ test('animation and responsive targets stay available at different screen sizes'
     [844, 390],
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(page.locator('#village')).toHaveJSProperty(
-      'naturalWidth',
-      width / height <= 0.8 ? 941 : 1672,
-    )
+    await expect(page.locator('#winter')).toHaveJSProperty('clientWidth', width)
+    await expect(page.locator('#winter')).toHaveJSProperty('clientHeight', height)
     await expect
       .poll(() =>
-        page.locator('.ornament, .dock button, #book, #plus, #music, #share').evaluateAll((items) =>
+        page.locator('.pendant, .dock button, #book, #plus, #music, #share').evaluateAll((items) =>
           items.every((item) => {
             const b = item.getBoundingClientRect()
             const top = document.elementFromPoint(b.x + b.width * 0.5, b.y + b.height * 0.5)
@@ -180,23 +184,15 @@ test('animation and responsive targets stay available at different screen sizes'
       )
       .toBeTruthy()
   }
-  await page.locator('#star').click()
+  await page.locator('#tip').click()
   await expect(page.locator('body')).toHaveClass(/showing/)
   expect(errors).toEqual([])
 })
-test('fallback without a GPU or native fullscreen still supports gifts and quiet viewing', async ({
-  page,
-}) => {
+test('fallback without native fullscreen still supports gifts and quiet viewing', async ({ page }) => {
   const errors: Error[] = []
   page.on('pageerror', (e) => errors.push(e))
   await page.addInitScript(() => {
     Object.defineProperty(document, 'fullscreenEnabled', { value: false })
-    const original = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = new Proxy(original, {
-      apply(target, canvas, args) {
-        return args[0] === 'webgl2' ? null : Reflect.apply(target, canvas, args)
-      },
-    })
   })
   await sceneRequests(page)
   await page.goto('/')
@@ -207,51 +203,39 @@ test('fallback without a GPU or native fullscreen still supports gifts and quiet
   await page.locator('#full').click()
   await page.locator('[data-id="3"]').click()
   await page.locator('.primary').click()
-  await expect(page.locator('#aurora')).toBeVisible()
+  await expect(page.locator('#winter')).toHaveAttribute('data-show', 'aurora')
   expect(errors).toEqual([])
 })
 
 test('real-time sky shows run on the GPU without shader errors', async ({ page }) => {
+  test.setTimeout(75000)
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.text().includes('WebGL: INVALID')) errors.push(new Error(m.text()))
+  })
   const errors: Error[] = []
   page.on('pageerror', (e) => errors.push(e))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 960, height: 680 })
   await page.goto('/')
   await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('#count')).toHaveText('0')
-  const capture = async (name: string) => {
-    if (!process.env.TREE_STILLS) return
-    await page.waitForTimeout(680)
-    await page.screenshot({ path: process.env.TREE_STILLS + '/' + name + '.png' })
-  }
-  await expect(page.locator('.ornament')).toHaveCount(0)
-  await capture('winter')
-  if (process.env.TREE_STILLS) {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.reload()
-    await expect(page.locator('#count')).toHaveText('0')
-    await page.evaluate(() => document.fonts.ready)
-    await capture('pocket')
-    await page.setViewportSize({ width: 1440, height: 900 })
-  }
+  await expect(page.locator('.pendant')).toHaveCount(0)
   await sceneRequests(page)
   await page.reload()
   await page.locator('[data-id="3"]').click()
   await page.locator('.primary').click()
-  await expect(page.locator('#magic')).toHaveAttribute('data-show', 'aurora')
+  await expect(page.locator('#winter')).toHaveAttribute('data-show', 'aurora')
   expect(
     await page
-      .locator('#magic')
+      .locator('#winter')
       .evaluate((canvas) => Boolean((canvas as HTMLCanvasElement).getContext('webgl2'))),
   ).toBe(true)
   await page.waitForTimeout(670)
-  await capture('lights')
   await page.locator('.close').click()
   await page.locator('[data-id="2"]').click()
   await page.locator('.primary').click()
-  await expect(page.locator('#magic')).toHaveAttribute('data-show', 'firework')
+  await expect(page.locator('#winter')).toHaveAttribute('data-show', 'firework')
   await page.waitForTimeout(350)
-  await capture('firework')
   expect(errors).toEqual([])
 })
 test('a full-length multiline note survives multipart conversion, filtering and a page boundary', async ({

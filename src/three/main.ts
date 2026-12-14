@@ -1,20 +1,21 @@
 import { Scene, WebGLRenderer } from 'three'
-import { mount } from '../app'
+import { detailBudget, mount } from '../app'
 import { $, cap, reduced } from '../dom'
 import { Model } from './geometry'
-import { pine, topper, crown } from './tree'
+import { pine, topper, crown, type Bough } from './tree'
 import { sky } from './sky'
 import { glows, snowfall } from './glow'
 import { surfaces } from './surface'
 import { landscape, foreground } from './village'
+import { canopy } from './canopy'
 import { hanging } from './hanging'
+import { branchFor } from './placement'
 import { album } from './album'
 import { orbit } from './orbit'
 import { effects } from './effects'
 import { optics } from './lens'
 
 function start() {
-  $('#welcome a').setAttribute('href', '/' + location.search)
   const canvas = $<HTMLCanvasElement>('#winter')
   const renderer = new WebGLRenderer({
     canvas,
@@ -36,7 +37,8 @@ function start() {
     scene.add(mesh)
     return { mesh, glow }
   }
-  const tree = make(pine, material, 650000)
+  const boughs: Bough[] = []
+  const tree = make((model) => pine(model, boughs), material, 650000)
   const village = make(landscape, material, 280000)
   const props = foreground.map(({ azimuth, build }) => {
     const surface = material.clone()
@@ -67,25 +69,53 @@ function start() {
   scene.add(fx.points)
   const lights = [tree.glow, village.glow, ...props.map((p) => p.glow), tip.glow, snow, fx.points]
   const pictures = album(renderer, () => lens.render(scene))
-  const ornaments = hanging(scene, material, pictures, redraw, camera)
+  const ornaments = hanging(scene, material, redraw, camera, boughs)
 
+  const distant = canopy(scene, renderer, camera, redraw, ornaments.place)
+  function population(count: number) {
+    control.range(Math.max(5, 5 * Math.sqrt(count / detailBudget)))
+    return count
+  }
   const app = mount({
-    images: { ...pictures, lift: ornaments.lift },
+    images: {
+      ...pictures,
+      lift(wish, fromTree) {
+        const subject = ornaments.lift(wish, fromTree)
+        const restore = fromTree && distant.hide(wish.id)
+        if (!restore) return subject
+        return {
+          ...subject,
+          restore() {
+            restore()
+            subject.restore()
+          },
+        }
+      },
+    },
     play(effect) {
       control.home()
       fx.play(effect)
     },
-    place(items, open, latest) {
+    place(items, open) {
+      distant.clear()
+      population(items.length)
       ornaments.place(items, open)
-      if (latest) {
-        control.home()
-        window.setTimeout(() => {
-          const item = $<HTMLButtonElement>(`#targets [data-id="${latest.id}"]`)
-          if (!item || item.hidden) return
-          const rect = item.getBoundingClientRect()
-          fx.scatter(rect.x + rect.width / 2, rect.y + rect.height / 2, false)
-        }, 580)
-      }
+    },
+    index(pages, open) {
+      ornaments.place([], open)
+      return population(distant.index(pages, open))
+    },
+    patch(change) {
+      return population(distant.patch(change))
+    },
+    reveal(id) {
+      control.reveal(branchFor(id))
+      window.setTimeout(() => {
+        const item = $<HTMLButtonElement>(`#targets [data-id="${id}"]`)
+        if (!item || item.hidden) return
+        const rect = item.getBoundingClientRect()
+        fx.scatter(rect.x + rect.width / 2, rect.y + rect.height / 2, false)
+      }, 580)
     },
   })
   ornaments.star.onclick = () => app.play('meteor')
@@ -126,6 +156,7 @@ function start() {
       surface.uniforms.opacity.value = glow.material.uniforms.opacity.value = fade
     }
     tip.mesh.rotation.y = yaw + Math.sin(clock * 0.68) * 0.5
+    distant.draw()
     ornaments.draw(yaw, clock)
     heaven.position.copy(camera.position)
     heaven.material.uniforms.clock.value = clock
@@ -156,7 +187,9 @@ try {
   start()
 } catch (err) {
   console.error(err)
-  $('#welcome p').textContent = '当前设备无法启动 3D 场景'
-  $('#welcome a').textContent = '用经典版打开同一棵树'
+  $('#welcome p').textContent = '无法启动 3D 场景，请开启硬件加速或换用支持 WebGL 2 的浏览器。'
+  const retry = $('#retry')
+  retry.hidden = false
+  retry.onclick = () => location.reload()
   for (const elem of document.querySelectorAll<HTMLElement>('header,footer')) elem.hidden = true
 }
