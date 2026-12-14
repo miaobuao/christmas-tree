@@ -40,6 +40,24 @@ test('two visitors see a real-time post, owner-only removal and a direct share l
   expect(errors).toEqual([])
 })
 
+test('live subscriptions close cleanly with or without a status code', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(() =>
+    Promise.all(
+      [false, true].map(
+        (withCode) =>
+          new Promise<{ code: number; clean: boolean }>((resolve) => {
+            const socket = new WebSocket('ws://' + location.host + '/api/live')
+            socket.onopen = () => (withCode ? socket.close(1000, 'away') : socket.close())
+            socket.onclose = (event) => resolve({ code: event.code, clean: event.wasClean })
+          }),
+      ),
+    ),
+  )
+  expect(result[0].clean).toBe(true)
+  expect(result[1]).toEqual({ code: 1000, clean: true })
+})
+
 test('mobile album, actual upload, thumbnail, original and cascading removal', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

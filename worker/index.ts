@@ -164,6 +164,13 @@ export class ChristmasTree extends DurableObject<Env> {
     socket.close(1008, 'Read only')
   }
 
+  webSocketClose(socket: WebSocket, code: number, reason: string) {
+    // Hibernating sockets need to finish the closing handshake when a tab hides.
+    if (code === 1006) return
+    if (code === 1005) socket.close()
+    else socket.close(code, reason)
+  }
+
   private async create(request: Request, token: string, owner: string) {
     const minute = Math.floor(Date.now() / 60000)
     const source = request.headers.get('CF-Connecting-IP') || 'local'
