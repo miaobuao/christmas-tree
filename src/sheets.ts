@@ -1,7 +1,19 @@
 import { api, list, photoUrl, preparePhoto } from './api'
-import { $, toast } from './dom'
+import { $, toast, reduced } from './dom'
 import { icon } from './icons'
-import { kinds, limits, shows, type Kind, type Filter, type Show, type Wish } from './model'
+import { takeFlight, type Lift } from './flight'
+import { pendant, ornamentArt } from './ornament'
+import {
+  kinds,
+  limits,
+  shows,
+  shapes,
+  type Shape,
+  type Kind,
+  type Filter,
+  type Show,
+  type Wish,
+} from './model'
 
 const dialog = $<HTMLDialogElement>('#sheet')
 const content = $('#content')
@@ -25,42 +37,51 @@ interface Actions {
 }
 
 export interface SheetImages {
+  lift?: (wish: Wish) => Lift | undefined
   art: (wish: Wish) => string
   postcard: () => string
 }
 
 export function sheets({ refresh, play, chime, images: visuals }: Actions) {
   let release: (() => void) | undefined
+  let flight: ReturnType<typeof takeFlight>
   let generation = 0
   let filter: Filter = 'all'
   let busy = false
 
   function dismiss() {
-    if (!busy) dialog.close()
+    if (busy) return
+    if (flight && !dialog.classList.contains('opening')) flight.returnToTree()
+    else dialog.close()
   }
   close.onclick = dismiss
   dialog.oncancel = (e) => {
-    if (busy) e.preventDefault()
+    e.preventDefault()
+    dismiss()
   }
   dialog.addEventListener('click', (e) => {
+    if (dialog.classList.contains('reader') && (e.target === dialog || e.target === content)) return dismiss()
     if (e.target !== dialog) return
     const box = dialog.getBoundingClientRect()
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
       dismiss()
   })
-  dialog.onclose = () => {
-    if (dialog.open) return
+  function resetScreen() {
     generation++
+    flight?.dispose()
+    flight = undefined
     release?.()
     release = undefined
+  }
+  dialog.onclose = () => {
+    if (dialog.open) return
+    resetScreen()
     content.replaceChildren()
     document.body.classList.remove('reading-gift')
     if (new URLSearchParams(location.search).has('wish')) history.replaceState(null, '', location.pathname)
   }
   function screen(name: string, html: string, back?: () => void) {
-    generation++
-    release?.()
-    release = undefined
+    resetScreen()
     document.body.classList.toggle('reading-gift', name === 'unwrapped')
     dialog.className = name
     content.innerHTML = html
@@ -84,7 +105,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
     const upload = `<div class="photo-input"><input id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" type="file" hidden>
       <button id="pick" type="button">
         <span>${icon('photo')}<b>${pickLabel}</b><small>支持 JPG、PNG、WebP，最大 24 MB</small></span>
-        <img alt="照片预览" hidden><em hidden>更换照片</em>
+        <img alt="照片预览" hidden><span class="mounted-preview" hidden></span><em hidden>更换照片</em>
       </button>
       <button id="detach" type="button" aria-label="移除照片" title="移除照片" hidden>${icon('close')}</button>
       </div>`
@@ -101,6 +122,19 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       'compose',
       `${heading(spec.title)}
       <form>
+        ${
+          kind === 'gift'
+            ? ''
+            : `<fieldset class="mounts" aria-label="挂饰造型">
+          ${(Object.keys(shapes) as Shape[])
+            .map(
+              (key) => `<label>
+            <input type="radio" value="${key}" name="shape" ${key === 'classic' ? 'checked' : ''}>
+            <span class="option"></span></label>`,
+            )
+            .join('')}
+        </fieldset>`
+        }
         <div class="stationery ${kind}">
         ${kind === 'gift' ? choices : upload}
         <div class="note">
@@ -133,22 +167,58 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       const img = $<HTMLImageElement>('img', pick)
       const detach = $<HTMLButtonElement>('#detach', form)
       let url = ''
+      const mounts = $('.mounts', form)
+      const preview = $('.mounted-preview', pick)
+      function updateShape() {
+        const photo = !!picture || kind === 'photo'
+        const key = $<HTMLInputElement>('input:checked', mounts).value as Shape
+        const classic = key === 'classic'
+        const label = classic ? (photo ? '拍立得' : '信封') : shapes[key]
+        const mounted = !classic && !!picture
+        $('.stationery', form).classList.toggle('mounted', mounted)
+        img.hidden = !classic || !picture
+        preview.hidden = !mounted
+        preview.innerHTML = mounted ? ornamentArt(key, url) : ''
+        $('#heading').textContent = classic ? (picture ? '写一张拍立得' : spec.title) : `挂一枚${label}`
+        text.placeholder =
+          !classic && photo
+            ? '写在挂饰下的祝福（选填）'
+            : picture
+              ? details.photo.placeholder
+              : spec.placeholder
+        submitLabel = classic && !picture ? original : `${icon(photo ? 'photo' : 'feather')}挂上${label}`
+        submit.innerHTML = submitLabel
+      }
+      function previews() {
+        const photo = !!picture || kind === 'photo'
+        mounts.querySelectorAll<HTMLInputElement>('input').forEach((choice) => {
+          const key = choice.value as Shape
+          const label = key === 'classic' ? (photo ? '拍立得' : '信封') : shapes[key]
+          const miniature =
+            key === 'classic'
+              ? url
+                ? `<img class="sample" src="${url}" alt="">`
+                : icon(photo ? 'photo' : 'message')
+              : ornamentArt(key, url)
+          choice.nextElementSibling!.innerHTML = miniature + label
+        })
+        updateShape()
+      }
+      mounts.onchange = updateShape
+      previews()
       function displayPhoto(prepared?: Awaited<ReturnType<typeof preparePhoto>>) {
         picture = prepared
         URL.revokeObjectURL(url)
         url = prepared ? URL.createObjectURL(prepared.photo) : ''
         if (prepared) img.src = url
         else img.removeAttribute('src')
-        img.hidden = $('em', pick).hidden = detach.hidden = !prepared
+        $('em', pick).hidden = detach.hidden = !prepared
         $('span', pick).hidden = Boolean(prepared)
         $('.stationery', form).classList.toggle('with-photo', Boolean(prepared))
-        $('#heading').textContent = prepared ? '写一张拍立得' : spec.title
+        previews()
         text.required = kind === 'message' && !picture
         text.rows = picture ? 2 : kind === 'message' ? 5 : 3
-        text.placeholder = prepared ? details.photo.placeholder : spec.placeholder
         text.setCustomValidity('')
-        submitLabel = picture ? `${icon('photo')}挂上拍立得` : original
-        submit.innerHTML = submitLabel
         error.textContent = ''
       }
       detach.onclick = () => {
@@ -210,7 +280,8 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
         dialog.close()
         chime(true)
         void refresh(latest)
-        toast(picture ? '拍立得已挂上圣诞树' : `${kinds[kind]}已挂上圣诞树`)
+        const shape = pendant(latest)
+        toast(`${shape ? shapes[shape] : picture ? '拍立得' : kinds[kind]}已挂上圣诞树`)
       } catch (err) {
         error.textContent = explanation(err)
       } finally {
@@ -293,7 +364,11 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
         for (const item of page.items) {
           const btn = document.createElement('button')
           btn.className = 'entry ' + item.kind
-          btn.innerHTML = `<img loading="lazy" src="${visuals.art(item)}" alt="">
+          const shape = pendant(item)
+          const miniature = shape
+            ? ornamentArt(shape, item.kind === 'photo' ? visuals.art(item) : undefined)
+            : `<img loading="lazy" src="${visuals.art(item)}" alt="">`
+          btn.innerHTML = `${miniature}
             <span><b></b><small></small></span><i>${icon(item.kind)}</i>`
           $('b', btn).textContent = item.kind === 'gift' ? '一份待拆的圣诞礼物' : item.text || '一张圣诞照片'
           $('small', btn).textContent = `${item.author} · ${dateLabel(item)}`
@@ -315,25 +390,33 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
     void load()
   }
 
-  function read(wish: Wish, fromBook = false, unwrapped = false) {
+  function read(wish: Wish, fromBook = false, unwrapped = false, branch?: HTMLElement, resumed = false) {
     const { kind, id, gift } = wish
     const back = fromBook ? () => book(filter) : undefined
-    const again = () => read(wish, fromBook, unwrapped)
+    const again = () => read(wish, fromBook, unwrapped, branch, true)
     const closed = kind === 'gift' && !unwrapped
     const title = closed ? '一份圣诞礼物' : gift ? shows[gift] : kind === 'photo' ? '圣诞留影' : '圣诞来信'
-    const visual = closed
-      ? `<div class="parcel"><img src="${visuals.art(wish)}" alt="系着丝带的礼物盒"></div>`
-      : kind === 'photo'
-        ? `<figure class="print"><button class="portrait" aria-label="放大照片"><img src="${photoUrl(id)}" alt="枝头的照片"></button><figcaption class="body" dir="auto" hidden></figcaption></figure>`
-        : kind === 'message'
-          ? `<img class="letter" src="${visuals.art(wish)}" alt="">`
-          : ''
+    const shape = pendant(wish)
+    const note = '<p class="body" dir="auto" hidden></p>'
+    let visual: string
+    if (shape) {
+      const art = ornamentArt(shape, kind === 'photo' ? photoUrl(id, true) : undefined)
+      visual = `<div class="hero keepsake">
+        ${kind === 'photo' ? `<button class="portrait" aria-label="放大照片">${art}</button>` : art}
+        </div>${note}`
+    } else if (closed) {
+      visual = `<button class="hero parcel" aria-label="打开礼盒"><img src="${visuals.art(wish)}" alt="系着丝带的礼物盒"></button>`
+    } else if (kind === 'photo') {
+      visual = `<figure class="hero print"><button class="portrait" aria-label="放大照片"><img src="${photoUrl(id, true)}" alt="枝头的照片"></button><figcaption class="body" dir="auto" hidden></figcaption></figure>`
+    } else if (kind === 'message') {
+      visual = `<article class="hero lettercard">
+        <img class="letter" src="${visuals.art(wish)}" alt="">${note}
+        <span class="flourish">${icon('snow')}</span></article>`
+    } else visual = note
     screen(
-      unwrapped ? 'unwrapped' : 'reader ' + kind,
-      `
-      ${kind === 'photo' ? '' : visual}
-      <h2 id="heading">${title}</h2>
-      ${kind === 'photo' ? visual : '<p class="body" hidden></p>'}
+      unwrapped ? 'unwrapped' : 'reader ' + kind + (shape ? ' framed' : ''),
+      `<h2 id="heading">${title}</h2>
+      ${visual}
       <p class="from"></p>
       ${gift ? `<button class="${closed ? 'primary' : 'replay secondary'}">${icon(closed ? 'gift' : gift)}${closed ? '拆开礼物' : '再看一次'}</button>` : ''}
       <div class="tools">
@@ -348,27 +431,67 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       const body = $('.body', content)
       body.hidden = false
       body.textContent = wish.text
-      if (kind === 'photo' && (wish.text.length > 40 || wish.text.split('\n').length > 3)) {
+      if (!shape && kind === 'photo' && (wish.text.length > 40 || wish.text.split('\n').length > 3)) {
         $('.print', content).classList.add('long')
       }
     }
     if (kind === 'photo') {
       const btn = $('.portrait', content)
+      const image = $<HTMLImageElement>('img', btn)
+      const hero = $('.hero', content)
+      // The cached thumbnail keeps the framing stable while a large original loads.
+      const full = new Image()
+      full.onload = () => {
+        image.src = full.src
+      }
+      full.onerror = () => {
+        if (btn.isConnected) $('.error', content).textContent = '大图未能加载，可能已经被摘下了。'
+      }
+      full.src = photoUrl(id)
       btn.onclick = () => {
+        const start = image.getBoundingClientRect()
         const expanded = dialog.classList.toggle('expanded')
         btn.setAttribute('aria-label', expanded ? '缩小照片' : '放大照片')
-      }
-      $<HTMLImageElement>('img', btn).onerror = () => {
-        $('.error', content).textContent = '照片未能加载，可能已经被摘下了。'
+        if (reduced.matches) return
+        const end = image.getBoundingClientRect()
+        const x = start.x + start.width / 2 - end.x - end.width / 2
+        const y = start.y + start.height / 2 - end.y - end.height / 2
+        if (end.width && end.height)
+          hero.animate(
+            [
+              {
+                translate: `${x}px ${y}px`,
+                scale: Math.min(start.width / end.width, start.height / end.height),
+              },
+              { translate: '0 0', scale: 1 },
+            ],
+            { duration: 350, easing: 'cubic-bezier(.18,.78,.32,1)' },
+          )
       }
     }
     if (gift) {
-      $(closed ? '.primary' : '.replay', content).onclick = () => {
+      const reveal = () => {
         if (closed) read(wish, fromBook, true)
         play(gift)
       }
+      if (closed) {
+        const unwrap = () => {
+          if (dialog.classList.contains('opening')) return
+          if (reduced.matches) return reveal()
+          dialog.classList.add('opening')
+          const timer = window.setTimeout(reveal, 460)
+          release = () => clearTimeout(timer)
+        }
+        $('.parcel', content).onclick = $('.primary', content).onclick = unwrap
+      } else $('.replay', content).onclick = reveal
     }
-    $('.send', content).onclick = () => share(wish, again)
+    if (branch) flight = takeFlight(dialog, wish, branch, visuals.lift, resumed)
+    $('.send', content).onclick = () => {
+      // Restore the 3D model before taking the sharing postcard.
+      flight?.dispose()
+      flight = undefined
+      share(wish, again)
+    }
     if (wish.mine) {
       $('.remove', content).onclick = () => {
         screen(
@@ -415,5 +538,5 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
   $('#book').onclick = () => book()
   $('#share').onclick = () => share()
   void openShared()
-  return read
+  return (wish: Wish, branch: HTMLElement) => read(wish, false, false, branch)
 }

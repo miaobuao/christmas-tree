@@ -1,4 +1,6 @@
 @import './sheets.css';
+@import './ornament.css';
+@import './reader.css';
 
 @font-face {
   font-family: Carol;
@@ -664,6 +666,7 @@ footer {
 }
 .instant::after {
   content: '';
+  opacity: var(--clip, 1);
   position: absolute;
   top: -12%;
   left: 45%;

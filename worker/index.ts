@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { kinds, limits, shows, type Kind, type Page, type Show, type Wish } from '../src/model'
+import { kinds, limits, shows, isShape, type Kind, type Page, type Show, type Wish } from '../src/model'
 
 interface Env {
   TREE: DurableObjectNamespace<ChristmasTree>
@@ -50,6 +50,8 @@ async function parsePost(request: Request) {
       throw new Invalid('无法读取心愿，请重新提交。')
     })
   const kind = readText(data, 'kind', 10) as Kind
+  const shape = readText(data, 'shape', 16) || 'classic'
+  if (!isShape(shape) || (kind === 'gift' && shape !== 'classic')) throw new Invalid('请选择可用的挂饰造型。')
   const text = readText(data, 'text', limits.text)
   const author = readText(data, 'author', limits.author) || '匿名的朋友'
   const gift = kind === 'gift' ? (readText(data, 'gift', 20) as Show) : null
@@ -77,7 +79,7 @@ async function parsePost(request: Request) {
   }
   const photo = kind === 'photo' ? await jpeg('photo') : null
   const thumb = kind === 'photo' ? await jpeg('thumb') : null
-  return { kind, author, text, gift, photo, thumb }
+  return { kind, shape, author, text, gift, photo, thumb }
 }
 
 async function hash(value: string) {
@@ -86,7 +88,8 @@ async function hash(value: string) {
 }
 
 type Row = Omit<Wish, 'mine'> & { mine: number }
-const columns = 'id, kind, author, text, gift, created, owner = ? AS mine'
+const columns = `id, kind, author, text, gift, created, owner = ? AS mine,
+  COALESCE((SELECT shape FROM pendants WHERE pendants.id = wishes.id), 'classic') AS shape`
 const asWish = (row: Row): Wish => ({ ...row, mine: Boolean(row.mine) })
 
 export class ChristmasTree extends DurableObject<Env> {
@@ -105,6 +108,9 @@ export class ChristmasTree extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS images (
         id INTEGER PRIMARY KEY REFERENCES wishes(id) ON DELETE CASCADE,
         photo BLOB NOT NULL, thumb BLOB NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pendants (
+        id INTEGER PRIMARY KEY REFERENCES wishes(id) ON DELETE CASCADE, shape TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS rate (client TEXT PRIMARY KEY, minute INTEGER, n INTEGER);
     `)
@@ -173,7 +179,7 @@ export class ChristmasTree extends DurableObject<Env> {
       .one()
     if (n > 12) return error('挂得太快啦，请稍等一分钟。', 429)
 
-    const { kind, author, text, gift, photo, thumb } = await parsePost(request)
+    const { kind, shape, author, text, gift, photo, thumb } = await parsePost(request)
     const created = Date.now()
     const id = this.ctx.storage.transactionSync(() => {
       const row = this.sql
@@ -189,10 +195,11 @@ export class ChristmasTree extends DurableObject<Env> {
           owner,
         )
         .one()
+      if (shape !== 'classic') this.sql.exec('INSERT INTO pendants (id, shape) VALUES (?, ?)', row.id, shape)
       if (photo && thumb) this.sql.exec('INSERT INTO images VALUES (?, ?, ?)', row.id, photo, thumb)
       return row.id
     })
-    const response = json({ id, kind, author, text, gift, created, mine: true } satisfies Wish, 201)
+    const response = json({ id, kind, shape, author, text, gift, created, mine: true } satisfies Wish, 201)
     const secure = request.url.startsWith('https:') ? '; Secure' : ''
     response.headers.set(
       'Set-Cookie',

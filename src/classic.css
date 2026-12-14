@@ -12,7 +12,7 @@
   content: '';
   position: absolute;
   inset: -60px;
-  background: center / cover url('/art/noel.webp');
+  background: center / cover url('/art/noel-lights.webp');
   filter: blur(28px);
   opacity: 0.5;
   display: none;

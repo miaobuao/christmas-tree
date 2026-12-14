@@ -209,7 +209,7 @@ dialog textarea::placeholder {
 #pick:hover {
   background-color: #eecb971f;
 }
-#pick span {
+#pick > span {
   display: grid;
   justify-items: center;
   gap: 7px;
@@ -218,7 +218,7 @@ dialog textarea::placeholder {
   font: 500 16px var(--song);
   letter-spacing: 0.06em;
 }
-#pick svg {
+#pick > span > svg {
   color: var(--gold);
   width: 31px;
   height: 31px;
@@ -227,7 +227,7 @@ dialog textarea::placeholder {
   font-size: 12px;
   color: #c6d2ddc9;
 }
-#pick img {
+#pick > img {
   height: 180px;
   width: 100%;
   object-fit: contain;
@@ -262,14 +262,14 @@ dialog textarea::placeholder {
   border-radius: 24px;
   color: var(--gold);
 }
-.message:not(.with-photo) #pick span {
+.message:not(.with-photo) #pick > span {
   display: flex;
   align-items: center;
 }
 .message:not(.with-photo) #pick b {
   font-size: 14px;
 }
-.message:not(.with-photo) #pick svg {
+.message:not(.with-photo) #pick > span > svg {
   width: 17px;
   height: 17px;
 }
@@ -277,6 +277,8 @@ dialog textarea::placeholder {
   display: none;
 }
 .print,
+.lettercard,
+.framed .body,
 .with-photo {
   color: #2c2332;
   background:
@@ -299,7 +301,7 @@ dialog textarea::placeholder {
   margin: 0;
   color: var(--cream);
 }
-.with-photo #pick img {
+.with-photo #pick > img {
   display: block;
   height: clamp(122px, 26dvh, 246px);
   object-fit: cover;
@@ -457,19 +459,19 @@ legend {
 .entry:hover {
   background: #f7daa709;
 }
-.entry img {
+.entry > img {
   width: 50px;
   height: 50px;
   object-fit: contain;
   filter: drop-shadow(1px 2px 3px #0107128c);
 }
-.entry.photo img {
+.entry.photo > img {
   padding: 3px 3px 6px;
   background: #fff1da;
   object-fit: cover;
   rotate: -4deg;
 }
-.entry span {
+.entry > span:not(.jewel) {
   flex: 1;
   min-width: 0;
   display: grid;
@@ -539,15 +541,9 @@ legend {
 .tools .remove {
   color: #c6cbd3;
 }
-.reader.photo h2 {
-  font-size: 21px;
-  margin: 0 0 23px;
-}
-.reader.photo {
-  width: min(506px, 100vw - 24px);
-}
 .print {
   display: table;
+  min-width: min(196px, 100%);
   max-width: 100%;
   padding: clamp(9px, 2vw, 14px);
   margin: auto;
@@ -575,10 +571,10 @@ legend {
   cursor: zoom-in;
   outline-color: #996323;
 }
-.portrait img {
+.print .portrait img {
   display: block;
   max-width: 100%;
-  max-height: 43dvh;
+  max-height: 52dvh;
   object-fit: contain;
   box-shadow: 0 0 1px #311e1399;
 }
@@ -622,7 +618,9 @@ dialog.photo.expanded {
 
 .parcel {
   position: relative;
-  margin: 12px auto 20px;
+  width: min(65vw, 41dvh, 310px);
+  aspect-ratio: 1;
+  margin: 0 auto 20px;
 }
 .parcel::before {
   content: '';
@@ -633,7 +631,7 @@ dialog.photo.expanded {
   mask-image: radial-gradient(closest-side, black, transparent);
 }
 .parcel img {
-  width: 132px;
+  width: 100%;
   filter: drop-shadow(0 0 21px #ffc85461);
   animation: float 3s ease-in-out infinite alternate;
 }
@@ -646,7 +644,8 @@ dialog.photo.expanded {
   }
 }
 .reader.gift .primary {
-  margin-top: 24px;
+  width: min(235px, 76vw);
+  margin: 22px auto 0;
 }
 .reading-gift footer,
 .reading-gift .greeting {
@@ -728,7 +727,7 @@ dialog.unwrapped {
     margin: 0 auto 12px;
     font-size: 19px;
   }
-  .with-photo #pick img {
+  .with-photo #pick > img {
     height: 23dvh;
   }
   .with-photo textarea {

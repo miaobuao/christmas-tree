@@ -1,5 +1,5 @@
 import { Model, V, random, polar, turn, finish, type Vec } from './geometry'
-import { lantern, present, snowman } from './trinkets'
+import { lantern, snowman } from './trinkets'
 const { gilt, ground, mountain, frost, light } = finish
 const ice = 0xe8f2ff
 const timber = 0x532a24
@@ -275,28 +275,16 @@ function pole(b: Model, x: number, z: number, scale = 1) {
   )
 }
 
-function christmas(b: Model) {
-  const rnd = random(79)
-  const wraps = [0x941328, 0x17413a, 0xdba35b, 0xd32423, 0x174d42, 0xb22225, 0x162641]
-  for (let i = 0; i < 23; i++) {
-    const a = (i * turn) / 23 + 0.16
-    const y = 0.38 + 0.66 * rnd(),
-      w = 0.63 + 0.32 * rnd()
-    const pos = polar(a, y * 0.5, 2.39 + Math.sin(11 * a) * 0.48)
-    b.group(pos, a + 0.64 * (rnd() - 0.5), () =>
-      present(b, w, y, 0.74, wraps[i % wraps.length], i % 7 === 2 ? 0xaa1026 : gold),
-    )
-  }
-  for (const a of [0.96, -0.84, 2.5, -2.46, 0.07]) lantern(b, polar(a, 0, 3.19), a === 0.07 ? 0.75 : 1.09)
-}
-
 export function landscape(b: Model) {
   snowfield(b)
   alps(b)
   forest(b)
   village(b)
   fence(b)
-  christmas(b)
+  // Matching pools of lamplight, with no decoy parcels beneath the branches.
+  for (const angle of [0.95, -0.91, 2.5, -2.46, 0.14, -0.31]) {
+    lantern(b, polar(angle, 0, 3.18), Math.abs(angle) < 0.4 ? 0.78 : 1.09)
+  }
 }
 
 // Draw these separately so the foreground can clear the line of sight

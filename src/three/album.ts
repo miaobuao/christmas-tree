@@ -24,7 +24,7 @@ export function album(renderer: WebGLRenderer, renderTree: () => void): SheetIma
     scene.add(mesh)
     const { width, height } = renderer.domElement
     try {
-      renderer.setSize(256, 256, false)
+      renderer.setSize(512, 512, false)
       renderer.setClearColor(0, 0)
       renderer.render(scene, camera)
       const url = renderer.domElement.toDataURL()

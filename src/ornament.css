@@ -1,0 +1,130 @@
+.jewel {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  flex: none;
+  filter: drop-shadow(0 2px 4px #04132c70);
+}
+.jewel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.jewel img {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: var(--diameter);
+  height: var(--diameter);
+  object-fit: cover;
+  border-radius: 50%;
+}
+.jewel:has(img)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--diameter);
+  height: var(--diameter);
+  margin: auto;
+  border-radius: 50%;
+  box-shadow: inset 0 1px 4px #35170061;
+  background: linear-gradient(150deg, #fff8d13d, transparent 38%);
+  pointer-events: none;
+}
+.mounts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0 0 15px;
+}
+.mounts label {
+  cursor: pointer;
+  position: relative;
+}
+.mounts input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.mounts .option {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  border-radius: 13px;
+  border: 1px solid #f8d7952b;
+  padding: 8px 0;
+  background: #02142a6b;
+  font-size: 13px;
+  pointer-events: none;
+}
+.mounts label:hover .option {
+  background: #fce1bc12;
+}
+.mounts input:checked + .option {
+  border-color: #ffdf9e;
+  box-shadow: inset 0 0 16px #ffce8021;
+  color: var(--gold);
+  background: #fbc77418;
+}
+.mounts input:focus-visible + .option {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.option > svg,
+.option .jewel,
+.option .sample {
+  width: clamp(32px, 5dvh, 44px);
+  height: clamp(32px, 5dvh, 44px);
+}
+.option > svg {
+  padding: 4px;
+}
+.option .sample {
+  padding: 3px 3px 8px;
+  object-fit: cover;
+  background: #fff5df;
+  rotate: -6deg;
+}
+.entry .jewel {
+  width: 50px;
+}
+/* Show the actual circular crop before hanging, with the note below it. */
+.with-photo.mounted {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.mounted #pick {
+  background: radial-gradient(ellipse closest-side, #7995be47, transparent);
+  overflow: visible;
+}
+#pick .mounted-preview {
+  width: min(26dvh, 216px);
+  margin: 0 auto 8px;
+}
+.mounted-preview .jewel {
+  filter: drop-shadow(0 5px 8px #0006) drop-shadow(0 0 12px #fff1c31a);
+}
+.mounted #pick em,
+.mounted #detach {
+  border: 1px solid #eed29e55;
+}
+.mounted .note {
+  border-radius: 2px;
+  background: linear-gradient(130deg, #fffaf0, #f8ebd5);
+  box-shadow: 0 3px 5px #030c213d;
+}
+.mounted .note textarea {
+  padding-inline: 14px;
+}
+@media (max-height: 750px) {
+  #pick .mounted-preview {
+    width: min(22dvh, 165px);
+  }
+}

@@ -1,10 +1,10 @@
 # 圣诞心愿树 · 画面与素材
 
-经典版的三组美术素材使用内置 imagegen 生成。场景是固定镜位的横、竖两幅图，图中没有页面文字或交互控件。信封和礼盒分格导出，保留挂饰透明度，项目用 WebP 本地加载。树枝挂点写在 [场景代码](../src/scene.ts) 中，横版以 1672 × 941、竖版以 941 × 1672 为基准。应用会从当前构图提取暖色高光来定位灯泡。
+经典版的美术素材使用内置 imagegen 生成。当前使用文末的[灯带底图](#仅留灯带与顶星)，最初的构图保留在文档目录中。场景是固定镜位的横、竖两幅图，图中没有页面文字或交互控件。信封和礼盒分格导出，保留挂饰透明度，项目用 WebP 本地加载。树枝挂点写在 [场景代码](../src/scene.ts) 中，横版以 1672 × 941、竖版以 941 × 1672 为基准。应用会从当前构图提取暖色高光来定位灯泡。
 
 3D 版用 [Three.js 场景代码](../src/three/main.ts) 生成几何体、光照、天空和粒子，页面不引用本节的美术文件。两版的照片均读取同一条用户上传记录。
 
-经典版桌面和手机使用不同的取景。切换断点时，需要同步更改 [页面](../index.html)、[样式](../src/style.css) 和 [媒体查询](../src/dom.ts)。
+经典版桌面和手机使用不同的取景。切换断点时，需要同步更改 [页面](../index.html)、[样式](../src/classic.css) 和 [媒体查询](../src/dom.ts)。
 
 ## 字体与音乐
 
@@ -16,7 +16,7 @@
 
 ### 横版雪夜
 
-[noel.webp](../public/art/noel.webp)
+[noel.webp](source/noel.webp)
 
 ```text
 Use case: photorealistic-natural
@@ -28,7 +28,7 @@ NO lettering, NO text or graphic design, no UI, no watermark, no frame. No peopl
 
 ### 竖版雪夜
 
-[noel-portrait.webp](../public/art/noel-portrait.webp)
+[noel-portrait.webp](source/noel-portrait.webp)
 
 输入参考为横版雪夜图。
 
@@ -49,4 +49,27 @@ TOP RIGHT ONLY: One small square gift box, wrapped in rich luxurious RED velvet 
 BOTTOM LEFT ONLY: a single closed horizontal ivory champagne paper envelope with a triangular flap and ruby red wax seal with gold star imprint, exquisite thin gold edge detail.
 BOTTOM RIGHT ONLY: one small square gift wrapped in shiny champagne GOLD paper with a rich dark red crimson velvet ribbon bow on top, luxurious oversized red bow, seen slightly from above, at slight 3/4 angle.
 The envelopes are wider than they are tall. NO background, no floor, no shadows outside the objects, no writing, no people, no scenery or other objects, no labels, no strings, no circles, no graphic elements. The objects must all be complete.
+```
+## 仅留灯带与顶星
+
+使用内置 imagegen 分别编辑上述两张底图，去掉无内容的球饰、蝴蝶结和地面礼物，保留雪、星光和灯笼。原图保存在本目录的 source 中，不随站点发布。可阅读的挂件由代码在用户提交后添加。
+
+### [横屏灯带版](../public/art/noel-lights.webp)
+
+```text
+Use case: precise-object-edit
+Edit target: the attached landscape 16:9 winter village plate. Return a single full-bleed wide landscape 16:9 image at identical framing, no text.
+Remove ALL Christmas ornaments from the fir tree except the radiant five-point star at its top and the numerous delicate warm-white fairy light strands looping along the boughs. Remove every hanging spherical ball, bauble, bell, bow, red ribbon, garland of beads, red decoration, and other large ornaments. Seamlessly replace each with richly detailed dark emerald fir needles and white snow on branches. The only decorations on the tree are the thin draped strings of hundreds of tiny golden pinpoint lights, and the star. The lights still glow beautifully, preserve their cinematic warmth and lovely arcs. Make clean shadowed spaces for users to hang decorations in later.
+At the foot of the tree remove all wrapped gift boxes and bows. Keep the brass lanterns glowing in a few little pools of amber on undisturbed soft snowdrifts beneath the lowest branches. No colored objects on the snow.
+Preserve the magical photoreal night mood, high-end lens depth, fine textures and warm glow. Keep exact tree shape, scale and location, the star centered at 50% width, 11.3% height, tree base at 81% height. Do not crop, zoom, pan, or move the tree. Keep the entire sky, crescent moon, village chalets, clock tower, lamppost and mountains unchanged. No people, letters, logos, watermarks or UI.
+```
+
+### [竖屏灯带版](../public/art/noel-lights-portrait.webp)
+
+```text
+Use case: precise-object-edit
+Edit target: the attached portrait 9:16 winter village plate. Return a single full-bleed vertical portrait 9:16 image at identical framing, no text.
+Remove ALL Christmas ornaments from the fir tree except the radiant five-point star at its top and the numerous delicate warm-white fairy light strands looping along the boughs. Remove every hanging spherical ball, bauble, bell, bow, red ribbon, garland of beads, red decoration, and other large ornaments. Seamlessly replace each with richly detailed dark emerald fir needles and white snow on branches. The only decorations on the tree are the thin draped strings of hundreds of tiny golden pinpoint lights, and the star. The lights still glow beautifully, preserve their cinematic warmth and lovely arcs. Make clean shadowed spaces for users to hang decorations in later.
+At the foot of the tree remove all wrapped gift boxes and bows. Keep the brass lanterns glowing in a few little pools of amber on undisturbed soft snowdrifts beneath the lowest branches. No colored objects on the snow.
+Preserve the magical photoreal night mood, high-end lens depth, fine textures and warm glow. Keep exact tree shape, scale and location, the star centered at 50% width, 30.6% height, tree base at 76% height. Do not crop, zoom, pan, or move the tree. Keep the entire sky, crescent moon, village chalets, clock tower, lamppost and mountains unchanged. No people, letters, logos, watermarks or UI.
 ```

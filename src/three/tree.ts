@@ -1,9 +1,9 @@
 import { Model, V, finish, polar, random, turn, type Vec } from './geometry'
-import { bow, star } from './trinkets'
+import { star } from './trinkets'
 
 export const crown = 8.02
 export const radius = (y: number) => (7.53 - y) * 0.421 + 0.12
-const { spruce, frost, gilt, glass } = finish
+const { spruce, frost, gilt } = finish
 
 // Fan the needles around the shoot. The darker inside faces and the brighter
 // growing tips are separate vertices, so the same sprig works from every angle.
@@ -154,7 +154,6 @@ export function pine(b: Model) {
     spray(b, V(0, h, 0), polar(a, 0.85 + 0.8 * rnd(), 0.83).normalize(), (7.8 - h) * 0.68, 1, rnd, 15)
   }
   garlands(b)
-  ornaments(b)
   b.rod(V(0, 7.49, 0), V(0, crown, 0), 0.044, 0xe2a63c, gilt)
 }
 
@@ -196,35 +195,6 @@ function garlands(b: Model) {
       r = radius(y) + rnd() * 0.41 - 0.21
     const p = polar(rnd() * turn, y, r)
     b.bulb(p, 0.16 + rnd() * 0.33, j % 6 ? 0xffae43 : 0xffe9b8)
-  }
-}
-
-function ornaments(b: Model) {
-  const rnd = random(561)
-  const ruby = [0xca0b21, 0xe82a20, 0x900c22, 0xcb1d38]
-  const gold = [0xfcc057, 0xd79c54, 0xf5ce8d]
-  for (let i = 0; i < 10; i++) {
-    const y = 1.11 + i * 0.605
-    const count = Math.round(5 + radius(y) * 6)
-    for (let j = 0; j < count; j++) {
-      const a = ((j + 0.32 * rnd()) * turn) / count + i * 2.399
-      const h = y + 0.19 * (rnd() - 0.5)
-      const r = radius(h) + 0.065 + rnd() * 0.15
-      const size = (0.104 + 0.091 * rnd()) * (0.71 + 0.119 * r)
-      const pos = polar(a, h, r)
-      const isGold = rnd() < 0.41
-      const colors = isGold ? gold : ruby
-      const color = colors[Math.floor(rnd() * colors.length)]
-      const cap = pos.clone().add(V(0, size * 0.94, 0))
-      b.ball(pos, size, color, isGold ? gilt : glass, size, size, 2)
-      b.rod(cap, cap.clone().add(V(0, 0.06, 0)), size * 0.26, 0xe0ab50, gilt, 0.89, 8)
-      b.rod(cap, cap.clone().add(V(0, 0.23, -0.01)), 0.006, 0xdfb66a, gilt, 1, 4)
-      if (j % 4 === 0) b.bulb(pos.clone().add(polar(a - 0.76, size * 0.6, size * 0.87)), 0.23, 0xffd693, 2)
-      if (j % 6 === 0 && i % 2 === 0) {
-        const q = polar(a + 0.19, h + 0.29, radius(h + 0.29) + 0.2)
-        b.group(q, a, () => bow(b, 0.35, 0xb91325), 0, (rnd() - 0.5) * 0.4)
-      }
-    }
   }
 }
 

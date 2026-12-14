@@ -6,7 +6,7 @@ import { music } from './music'
 import { sheets, type SheetImages } from './sheets'
 
 interface TreeView {
-  place(items: Wish[], open: (wish: Wish) => void, latest?: Wish): void
+  place(items: Wish[], open: (wish: Wish, branch: HTMLElement) => void, latest?: Wish): void
   play(effect: Show): void
   images: SheetImages
 }
@@ -26,10 +26,10 @@ export function mount(view: TreeView) {
     view.play(effect)
     chime(true)
   }
-  function open(wish: Wish) {
+  function open(wish: Wish, branch: HTMLElement) {
     document.body.classList.add('explored')
     chime()
-    read(wish)
+    read(wish, branch)
   }
   function render() {
     hint.textContent = items.length ? hint.dataset.filled! : emptyHint

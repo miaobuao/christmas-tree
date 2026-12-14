@@ -1,4 +1,5 @@
 import { photoUrl } from './api'
+import { pendant, ornamentArt } from './ornament'
 import { inscription } from './inscription'
 import { $, portrait, reduced, cap } from './dom'
 import { kinds, type Wish } from './model'
@@ -11,7 +12,7 @@ function art(wish: Wish) {
   return `/art/${file}.webp`
 }
 
-export const illustrations = { art, postcard: () => '/art/noel.webp' }
+export const illustrations = { art, postcard: () => '/art/noel-lights.webp' }
 
 // Anchors measured on each plate, in its own coordinate system. Last two
 // values are base angle in degrees and relative size.
@@ -31,7 +32,7 @@ const frame = $('#frame')
 const world = $('#world')
 const layer = $('#ornaments')
 
-export function hang(items: Wish[], open: (wish: Wish) => void) {
+export function hang(items: Wish[], open: (wish: Wish, branch: HTMLElement) => void) {
   const used = new Set<number>()
   const existing = new Map(Array.from(layer.children, (el) => [Number((el as HTMLElement).dataset.id), el]))
   const assigned = new Map<number, number>()
@@ -46,27 +47,33 @@ export function hang(items: Wish[], open: (wish: Wish) => void) {
     const index = assigned.get(wish.id)
     if (index === undefined) continue
     const [x, y, px, py, angle, size] = branches[index]
+    const shape = pendant(wish)
     const item = (existing.get(wish.id) as HTMLButtonElement) || document.createElement('button')
     if (!existing.has(wish.id)) {
       item.className = 'ornament'
       item.dataset.id = String(wish.id)
       item.dataset.kind = wish.kind
+      item.dataset.shape = shape ?? 'classic'
       const label = `${wish.author}的${kinds[wish.kind]}`
       item.setAttribute('aria-label', label)
       const img = `<img class="${wish.kind === 'photo' ? '' : 'item'}" draggable="false" alt="" src="${art(wish)}">`
       item.innerHTML = `<span class="hang">${
-        wish.kind === 'photo' ? `<span class="item instant">${img}</span>` : img
+        shape
+          ? ornamentArt(shape, wish.kind === 'photo' ? art(wish) : undefined, 'item')
+          : wish.kind === 'photo'
+            ? `<span class="item instant">${img}</span>`
+            : img
       }</span><span class="caption"></span>`
       if (wish.kind === 'photo' && wish.text) {
-        $('.instant', item).append(inscription(wish.text))
+        if (!shape) $('.instant', item).append(inscription(wish.text))
         item.setAttribute('aria-description', wish.text)
       }
       $('.caption', item).textContent = label
       layer.append(item)
     }
-    item.onclick = () => open(wish)
+    item.onclick = () => open(wish, item)
     existing.delete(wish.id)
-    const scale = { message: 8.3, gift: 7.5, photo: 7.6 }[wish.kind]
+    const scale = shape ? 9.8 : { message: 8.3, gift: 7.5, photo: 7.6 }[wish.kind]
     item.style.cssText = `left:${100 * (portrait.matches ? px / 941 : x / 1672)}%;
       top:${100 * (portrait.matches ? py / 1672 : y / 941)}%; --angle:${angle}deg;
       --size:${scale * size}; --period:${2.5 + (index % 4) * 0.36}s; --delay:${-index * 0.84}s`

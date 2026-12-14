@@ -1,5 +1,7 @@
 import {
   CanvasTexture,
+  CircleGeometry,
+  type BufferGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -11,12 +13,14 @@ import {
 } from 'three'
 import type { Wish } from '../model'
 import { kinds } from '../model'
+import { pendant } from '../ornament'
 import { inscription } from '../inscription'
 import { $, cap } from '../dom'
 import type { SheetImages } from '../sheets'
 import { Model, polar, V, finish, type Vec } from './geometry'
+import { closeups } from './focus'
 import { radius, crown } from './tree'
-import { trinket } from './trinkets'
+import { trinket, pendantModel } from './trinkets'
 
 const branches = [
   [-0.64, 5.94],
@@ -68,9 +72,11 @@ function project(
 
 function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: () => void) {
   const b = new Model()
-  trinket(b, wish.kind, wish.gift !== 'firework')
+  const shape = pendant(wish)
+  const mount = shape ? pendantModel(b, shape, wish.kind === 'message') : undefined
+  if (!mount) trinket(b, wish.kind, wish.gift !== 'firework')
   const mesh = b.mesh(material)
-  const prints: Mesh<PlaneGeometry, MeshBasicMaterial>[] = []
+  const prints: Mesh<BufferGeometry, MeshBasicMaterial>[] = []
   if (wish.kind === 'photo') {
     const tex = new TextureLoader().load(images.art(wish), (texture) => {
       const ratio = texture.image.width / texture.image.height
@@ -80,10 +86,11 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
     })
     // RGB bytes stay in display space throughout the lens pass.
     const imageMaterial = new MeshBasicMaterial({ map: tex })
-    const image = new Mesh(new PlaneGeometry(0.652, 0.652), imageMaterial)
-    image.position.set(0, 0.041, 0.045)
+    const face = mount ? new CircleGeometry(mount.radius, 48) : new PlaneGeometry(0.652, 0.652)
+    const image = new Mesh(face, imageMaterial)
+    image.position.set(0, mount ? 0 : 0.041, mount?.z ?? 0.045)
     prints.push(image)
-    if (wish.text) {
+    if (!mount && wish.text) {
       const ink = new CanvasTexture(
         inscription(wish.text, () => {
           ink.needsUpdate = true
@@ -111,6 +118,7 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
   const desc = wish.author + '的' + kinds[wish.kind]
   button.dataset.id = String(wish.id)
   button.dataset.kind = wish.kind
+  button.dataset.shape = shape ?? 'classic'
   button.className = 'pendant'
   button.setAttribute('aria-label', desc)
   if (wish.kind === 'photo' && wish.text) button.setAttribute('aria-description', wish.text)
@@ -138,7 +146,13 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
   }
 }
 
-export function hanging(scene: Scene, material: Material, images: SheetImages, redraw: () => void) {
+export function hanging(
+  scene: Scene,
+  material: Material,
+  images: SheetImages,
+  redraw: () => void,
+  camera: PerspectiveCamera,
+) {
   const star = document.createElement('button')
   star.id = 'tip'
   star.title = '点亮流星雨'
@@ -146,7 +160,7 @@ export function hanging(scene: Scene, material: Material, images: SheetImages, r
   $('#targets').append(star)
   const tip = V(0, crown, 0)
   const objects = new Map<number, ReturnType<typeof ornament>>()
-  function place(items: Wish[], open: (wish: Wish) => void) {
+  function place(items: Wish[], open: (wish: Wish, branch: HTMLElement) => void) {
     const ordered = items.slice(0, priority.length)
     const ids = new Set(ordered.map((item) => item.id))
     objects.forEach((item, id) => {
@@ -164,7 +178,7 @@ export function hanging(scene: Scene, material: Material, images: SheetImages, r
         scene.add(item.pivot)
         item.button.onmouseenter = item.button.onmouseleave = redraw
       }
-      item.button.onclick = () => open(wish)
+      item.button.onclick = () => open(wish, item.button)
       item.slot = slot
       const [a, y] = branches[slot]
       const scale = y > 5 ? 0.86 : 0.936
@@ -175,7 +189,25 @@ export function hanging(scene: Scene, material: Material, images: SheetImages, r
     redraw()
   }
 
-  function draw(camera: PerspectiveCamera, azimuth: number, t: number) {
+  const focus = closeups(camera)
+  function lift(wish: Wish) {
+    const item = objects.get(wish.id)
+    if (!item) return
+    const subject = focus(wish, item.mesh)
+    if (!subject) return
+    item.pivot.visible = false
+    redraw()
+    return {
+      ...subject,
+      restore() {
+        item.pivot.visible = true
+        subject.restore?.()
+        redraw()
+      },
+    }
+  }
+
+  function draw(azimuth: number, t: number) {
     for (const { slot, pivot, mesh, point, button } of objects.values()) {
       const [a] = branches[slot]
       const diff = azimuth - a
@@ -185,9 +217,15 @@ export function hanging(scene: Scene, material: Material, images: SheetImages, r
       mesh.scale.setScalar(button.matches(':hover,:focus-visible') ? 1.144 : 1)
       mesh.getWorldPosition(point)
       const facing = Math.cos(diff) > 0.28
-      project(button, point, camera, button.dataset.kind === 'photo' ? 0.935 : 0.84, facing)
+      project(
+        button,
+        point,
+        camera,
+        button.dataset.shape !== 'classic' ? 1.01 : button.dataset.kind === 'photo' ? 0.935 : 0.84,
+        facing,
+      )
     }
     project(star, tip, camera, 1.12, true)
   }
-  return { star, place, draw }
+  return { star, place, draw, lift }
 }

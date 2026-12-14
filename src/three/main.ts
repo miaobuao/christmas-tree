@@ -67,10 +67,10 @@ function start() {
   scene.add(fx.points)
   const lights = [tree.glow, village.glow, ...props.map((p) => p.glow), tip.glow, snow, fx.points]
   const pictures = album(renderer, () => lens.render(scene))
-  const ornaments = hanging(scene, material, pictures, redraw)
+  const ornaments = hanging(scene, material, pictures, redraw, camera)
 
   const app = mount({
-    images: pictures,
+    images: { ...pictures, lift: ornaments.lift },
     play(effect) {
       control.home()
       fx.play(effect)
@@ -126,14 +126,14 @@ function start() {
       surface.uniforms.opacity.value = glow.material.uniforms.opacity.value = fade
     }
     tip.mesh.rotation.y = yaw + Math.sin(clock * 0.68) * 0.5
-    ornaments.draw(camera, yaw, clock)
+    ornaments.draw(yaw, clock)
     heaven.position.copy(camera.position)
     heaven.material.uniforms.clock.value = clock
     heaven.material.uniforms.aurora.value = fx.draw(clock, dt)
     for (const g of lights) g.material.uniforms.clock.value = clock
     lens.render(scene)
     if (!$('#welcome').hidden) $('#welcome').hidden = true
-    if (active || !reduced.matches) redraw()
+    if ((active || !reduced.matches) && !document.querySelector('dialog.reader[open]')) redraw()
   }
   document.addEventListener('visibilitychange', () => {
     last = 0

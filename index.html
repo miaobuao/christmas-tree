@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#051329" />
     <meta name="description" content="在雪夜的小镇，挂一封信、一张照片，或送一份会点亮夜空的圣诞礼物。" />
     <link rel="icon" href="/tree.svg" type="image/svg+xml" />
-    <link rel="preload" href="/art/noel.webp" as="image" media="(aspect-ratio > 4/5)" />
-    <link rel="preload" href="/art/noel-portrait.webp" as="image" media="(aspect-ratio <= 4/5)" />
+    <link rel="preload" href="/art/noel-lights.webp" as="image" media="(aspect-ratio > 4/5)" />
+    <link rel="preload" href="/art/noel-lights-portrait.webp" as="image" media="(aspect-ratio <= 4/5)" />
     <link rel="preload" href="/fonts/great-vibes.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/song-ui.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/classic.css" />
@@ -17,8 +17,13 @@
     <main id="world">
       <div id="frame">
         <picture>
-          <source media="(aspect-ratio <= 4/5)" srcset="/art/noel-portrait.webp" />
-          <img id="village" src="/art/noel.webp" alt="雪夜小镇中一棵缀满灯火的圣诞树" fetchpriority="high" />
+          <source media="(aspect-ratio <= 4/5)" srcset="/art/noel-lights-portrait.webp" />
+          <img
+            id="village"
+            src="/art/noel-lights.webp"
+            alt="雪夜小镇中一棵缀满灯火的圣诞树"
+            fetchpriority="high"
+          />
         </picture>
         <div class="vignette"></div>
         <div id="aurora" hidden aria-hidden="true"></div>

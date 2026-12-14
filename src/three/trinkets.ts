@@ -1,4 +1,5 @@
 import { ExtrudeGeometry, Shape } from 'three'
+import type { Ornament } from '../model'
 import { Model, V, polar, turn, finish, type Vec } from './geometry'
 const { gilt, glass, light } = finish
 const gold = 0xffbc55
@@ -88,6 +89,49 @@ function envelope(b: Model) {
   b.ball(V(0, -0.043, 0.066), 0.109, 0x9d0322, glass, 0.106, 0.03, 2)
   b.ring(V(0, -0.043, 0.092), 0.076, 0xf9bc62)
   b.group(V(0, -0.043, 0.097), 0, () => star(b, 0.055, 0.027, 0.011))
+}
+
+// The mount is a separate surface, just in front of the enamel, for the
+// circular photo print or a wax-sealed miniature letter.
+export function pendantModel(b: Model, shape: Ornament, letter: boolean) {
+  const ice = 0xc7f5ff
+  const sphere = shape === 'ball'
+  const radius = sphere ? 0.27 : 0.225
+  const z = sphere ? 0.342 : 0.132
+  const edge = shape === 'snow' ? ice : gold
+  if (sphere) {
+    b.ball(V(), 0.432, 0xd30725, glass, 0.432, 0.342, 2)
+    b.rod(V(0, 0.401, 0), V(0, 0.486, 0), 0.098, gold, gilt, 0.8, 12)
+    b.ring(V(0, 0.503, 0), 0.046, gold)
+    for (let i = 0; i < 16; i++) {
+      const angle = (turn * i) / 16
+      b.ball(V(Math.sin(angle) * 0.348, Math.cos(angle) * 0.348, 0.205), 0.019, 0xffde7e, gilt)
+    }
+  } else if (shape === 'star') {
+    star(b, 0.506, 0.297, 0.106)
+  } else {
+    for (let i = 0; i < 6; i++)
+      b.group(
+        V(),
+        0,
+        () => {
+          b.rod(V(0, 0.197, 0), V(0, 0.5, 0), 0.03, ice, glass, 0.66, 6)
+          for (const sign of [-1, 1]) {
+            b.rod(V(0, 0.329, 0), V(0.109 * sign, 0.424, 0), 0.021, 0xf4fcff, gilt, 1, 6)
+            b.rod(V(0, 0.236, 0), V(0.14 * sign, 0.302, 0), 0.021, ice, glass, 1, 6)
+            b.ball(V(0.14 * sign, 0.302, 0), 0.023, gold, gilt)
+          }
+          b.ball(V(0, 0.45, 0), 0.036, ice, glass, 0.065, 0.036, 0)
+          b.rod(V(0, 0.246, 0.03), V(0, 0.489, 0.026), 0.006, 0xe4ffff, light)
+        },
+        0,
+        (turn * i) / 6,
+      )
+  }
+  b.ball(V(0, 0, z - 0.066), radius + 0.021, sphere ? 0x94021d : 0x153967, glass, radius + 0.021, 0.065, 2)
+  b.ring(V(0, 0, z - 0.008), radius + 0.018, edge)
+  if (letter) b.group(V(0, 0, z + 0.012), 0, () => envelope(b), 0, 0, 0.4)
+  return { radius, z: z + 0.003 }
 }
 
 export function frame(b: Model) {
