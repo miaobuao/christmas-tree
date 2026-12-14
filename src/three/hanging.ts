@@ -12,7 +12,7 @@ import {
   type Scene,
 } from 'three'
 import type { Wish } from '../model'
-import { kinds } from '../model'
+import { kinds, hangingScale, isCharm } from '../model'
 import { pendant } from '../ornament'
 import { inscription } from '../inscription'
 import { $, cap } from '../dom'
@@ -20,33 +20,39 @@ import type { SheetImages } from '../sheets'
 import { Model, polar, V, finish, type Vec } from './geometry'
 import { closeups } from './focus'
 import { radius, crown } from './tree'
-import { trinket, pendantModel } from './trinkets'
+import { keepsake } from './keepsake'
 
-const branches = [
-  [-0.64, 5.94],
-  [0.58, 5.18],
-  [-0.91, 4.39],
-  [0.014, 3.99],
-  [1.02, 3.69],
-  [-0.94, 2.75],
-  [0.577, 2.161],
-  [-0.257, 2.34],
-  [1.12, 1.45],
-  [1.81, 4.81],
-  [2.75, 5.95],
-  [-2.31, 5.15],
-  [-1.61, 3.61],
-  [2.32, 3.65],
-  [3.12, 4.03],
-  [-2.47, 3.32],
-  [1.72, 2.62],
-  [2.66, 2.44],
-  [-2.97, 1.78],
-  [-1.76, 1.95],
+// Seven staggered tiers, spread across the projected width, with a second
+// set of positions facing away from the opening camera.
+const front = [
+  [-0.54, 6.37],
+  [0.59, 6.07],
+  [-0.72, 5.51],
+  [0.23, 5.31],
+  [-0.99, 4.65],
+  [-0.22, 4.74],
+  [0.85, 4.64],
+  [-1.03, 3.82],
+  [-0.36, 3.87],
+  [0.22, 4.02],
+  [1, 3.77],
+  [-0.97, 3.06],
+  [-0.22, 3.13],
+  [0.405, 3.27],
+  [1.063, 2.97],
+  [-1.044, 2.247],
+  [-0.37, 2.37],
+  [0.271, 2.452],
+  [0.977, 2.181],
+  [-1.027, 1.416],
+  [-0.505, 1.532],
+  [-0.033, 1.657],
+  [0.472, 1.512],
+  [0.989, 1.318],
 ]
-// Keep a new visitor's first contributions in the opening view. Older
-// messages wrap around the back, the complete archive stays in the book.
-const priority = [3, 2, 4, 6, 0, 1, 5, 7, 8, 12, 9, 11, 10, 14, 13, 15, 18, 17, 16, 19]
+const order = [9, 4, 14, 16, 1, 22, 7, 6, 12, 3, 18, 20, 0, 17, 11, 10, 5, 23, 2, 15, 8, 21, 13, 19]
+const branches = [...front, ...front.map(([a, y]) => [a + Math.PI, y])]
+const priority = [...order, ...order.map((i) => i + front.length)]
 const scratch = V()
 function project(
   button: HTMLButtonElement,
@@ -71,13 +77,10 @@ function project(
 }
 
 function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: () => void) {
-  const b = new Model()
   const shape = pendant(wish)
-  const mount = shape ? pendantModel(b, shape, wish.kind === 'message') : undefined
-  if (!mount) trinket(b, wish.kind, wish.gift !== 'firework')
-  const mesh = b.mesh(material)
+  const { mesh, mount } = keepsake(wish, material)
   const prints: Mesh<BufferGeometry, MeshBasicMaterial>[] = []
-  if (wish.kind === 'photo') {
+  if (wish.kind === 'photo' && (!shape || !isCharm(shape))) {
     const tex = new TextureLoader().load(images.art(wish), (texture) => {
       const ratio = texture.image.width / texture.image.height
       texture.repeat.set(Math.min(1, 1 / ratio), Math.min(1, ratio))
@@ -129,6 +132,7 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
   return {
     pivot,
     mesh,
+    mount,
     button,
     point: V(),
     slot: 0,
@@ -137,6 +141,7 @@ function ornament(wish: Wish, material: Material, images: SheetImages, onLoad: (
       pivot.removeFromParent()
       thread.geometry.dispose()
       mesh.geometry.dispose()
+      ;(mesh.getObjectByName('hinge') as Mesh | undefined)?.geometry.dispose()
       for (const print of prints) {
         print.geometry.dispose()
         print.material.map?.dispose()
@@ -181,7 +186,7 @@ export function hanging(
       item.button.onclick = () => open(wish, item.button)
       item.slot = slot
       const [a, y] = branches[slot]
-      const scale = y > 5 ? 0.86 : 0.936
+      const scale = hangingScale(wish.shape, wish.kind) * (y > 5 ? 0.92 : 1)
       item.pivot.position.copy(polar(a, y + scale * 0.661, radius(y) + 0.365))
       item.pivot.rotation.y = a
       item.pivot.scale.setScalar(scale)
@@ -190,18 +195,17 @@ export function hanging(
   }
 
   const focus = closeups(camera)
-  function lift(wish: Wish) {
-    const item = objects.get(wish.id)
-    if (!item) return
-    const subject = focus(wish, item.mesh)
-    if (!subject) return
+  function lift(wish: Wish, fromTree: boolean) {
+    const item = fromTree ? objects.get(wish.id) : undefined
+    const subject = focus(wish, item)
+    if (!item) return subject
     item.pivot.visible = false
     redraw()
     return {
       ...subject,
       restore() {
         item.pivot.visible = true
-        subject.restore?.()
+        subject.restore()
         redraw()
       },
     }
@@ -221,7 +225,8 @@ export function hanging(
         button,
         point,
         camera,
-        button.dataset.shape !== 'classic' ? 1.01 : button.dataset.kind === 'photo' ? 0.935 : 0.84,
+        pivot.scale.x *
+          (button.dataset.shape !== 'classic' ? 1.02 : button.dataset.kind === 'photo' ? 0.99 : 0.92),
         facing,
       )
     }

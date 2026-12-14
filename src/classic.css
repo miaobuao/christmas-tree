@@ -22,3 +22,12 @@
     display: block;
   }
 }
+/* Leave a comfortable pointer target even when a small charm is drawn. */
+.ornament::after {
+  content: '';
+  position: absolute;
+  min-width: 34px;
+  min-height: 34px;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+}

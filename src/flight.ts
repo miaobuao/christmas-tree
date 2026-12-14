@@ -10,6 +10,15 @@ export interface Lift {
   restore?: () => void
 }
 
+export interface LiveObject extends Lift {
+  element: HTMLCanvasElement
+  pose(progress: number): void
+  rest(): void
+  expand(value: boolean): void
+  open(): void
+  restore(): void
+}
+
 function copySubject(wish: Wish, source: HTMLElement): Lift {
   const shape = pendant(wish)
   if (shape) {
@@ -22,7 +31,7 @@ function copySubject(wish: Wish, source: HTMLElement): Lift {
 
 // Widen the square crop into the actual photo, keeping object-fit: cover
 // throughout. A panoramic or portrait shot must never stretch or double up.
-function develop(wish: Wish, print: HTMLElement, model?: Lift): Lift {
+function develop(wish: Wish, print: HTMLElement): Lift {
   const sheet = document.createElement('div')
   sheet.className = 'instant'
   const full = $<HTMLImageElement>('.portrait img', print)
@@ -33,19 +42,10 @@ function develop(wish: Wish, print: HTMLElement, model?: Lift): Lift {
   const ink = wish.text ? inscription(wish.text) : undefined
   if (ink) sheet.append(ink)
   const wrap = document.createElement('div')
-  if (model) wrap.append(model.element)
   wrap.append(sheet)
   return {
     element: wrap,
-    restore: model?.restore,
     pose(t) {
-      const flatten = smooth((t - 0.2) / 0.21)
-      if (model) {
-        if (flatten < 1) model.pose?.(smooth(t / 0.4))
-        model.element.style.opacity = String(1 - flatten)
-        model.element.style.scale = String(1 + 0.33 * flatten)
-        sheet.style.opacity = String(flatten)
-      }
       const open = smooth((t - 0.32) / 0.42)
       if (full.naturalWidth && image.src !== full.src) image.src = full.src
       const w = print.offsetWidth
@@ -75,18 +75,28 @@ function smooth(t: number) {
 export function takeFlight(
   dialog: HTMLDialogElement,
   wish: Wish,
-  branch: HTMLElement,
-  lift?: (wish: Wish) => Lift | undefined,
+  branch: HTMLElement | undefined,
+  model?: LiveObject,
   resumed = false,
 ) {
-  if (reduced.matches || !branch.isConnected || branch.hidden) return
-  const source = $('.item', branch) ?? branch
   const hero = $('.hero', dialog)
-  const model = lift?.(wish)
+  function settle() {
+    if (model) {
+      hero.append(model.element)
+      model.rest()
+    }
+  }
+  if (reduced.matches || !branch?.isConnected || branch.hidden) {
+    if (!model) return
+    settle()
+    return { dispose: () => model.restore(), returnToTree: () => dialog.close() }
+  }
+  const anchor = branch
+  const source = $('.item', branch) ?? branch
   const print = hero.classList.contains('print')
   const letter = $('.letter', hero)
   const subject = print
-    ? develop(wish, hero, model)
+    ? develop(wish, hero)
     : (model ?? copySubject(wish, source === branch ? $('img', hero) : source))
   const flyer = document.createElement('div')
   flyer.className = 'flight'
@@ -120,7 +130,7 @@ export function takeFlight(
     const arc = Math.sin(Math.PI * travel)
     const x = mix(from.x + from.width / 2, endX, travel)
     const y = mix(from.y + from.height / 2, endY, travel) - arc * Math.min(innerHeight * 0.073, 65)
-    const tilt = Number.parseFloat(branch.style.getPropertyValue('--angle')) || 0
+    const tilt = Number.parseFloat(anchor.style.getPropertyValue('--angle')) || 0
     const width = mix(
       from.width,
       seal ? mix(Math.min(to.width, 340), seal.width, unfold) : print ? hero.offsetWidth : to.width,
@@ -129,9 +139,9 @@ export function takeFlight(
     const spin = tilt * (1 - travel) + Math.sin(p * Math.PI * 2) * 5 * (1 - p) - unfold * 8 - (print ? p : 0)
     flyer.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) rotate(${spin}deg) scale(${width / 384})`
     const fade = letter ? smooth((p - 0.83) / 0.16) : reveal
-    subject.element.style.opacity = String(1 - fade)
+    if (!model) subject.element.style.opacity = String(1 - fade)
     if (letter) letter.style.opacity = String(fade)
-    subject.pose?.(print ? p : size)
+    subject.pose?.(model || print ? p : size)
     for (const [i, spark] of sparks.entries()) {
       const life = cap((p - 0.1 - (i % 4) * 0.048) / 0.72, 0, 1)
       spark.style.transform = `rotate(var(--angle)) translateY(${-(110 + ((i * 17) % 100)) * (1.6 - life * 0.73)}px) scale(${Math.sin(life * Math.PI)})`
@@ -146,13 +156,14 @@ export function takeFlight(
   function tick(now: number) {
     const dt = last ? cap(now - last, 0, 65) : 0
     last = now
-    progress = cap(progress + dt / (returning ? -510 : 820), 0, 1)
-    if (returning && (progress === 0 || !branch.isConnected || branch.hidden)) {
+    progress = cap(progress + dt / (returning ? (model ? -770 : -510) : model ? 1160 : 820), 0, 1)
+    if (returning && (progress === 0 || !anchor.isConnected || anchor.hidden)) {
       dialog.close()
       return
     }
     draw()
     if (progress === 1 && !returning) {
+      settle()
       flyer.hidden = true
       dialog.classList.remove('flying')
       return
@@ -161,14 +172,16 @@ export function takeFlight(
   }
   function dispose() {
     cancelAnimationFrame(frame)
-    delete branch.dataset.lifted
+    delete anchor.dataset.lifted
     flyer.remove()
     subject.restore?.()
     dialog.classList.remove('flying')
     for (const prop of ['--ink', '--veil', '--settle']) dialog.style.removeProperty(prop)
   }
-  if (resumed) flyer.hidden = true
-  else {
+  if (resumed) {
+    settle()
+    flyer.hidden = true
+  } else {
     dialog.classList.add('flying')
     draw()
     frame = requestAnimationFrame(tick)
@@ -187,6 +200,7 @@ export function takeFlight(
       dialog.classList.remove('expanded')
       $('#content', dialog).scrollTop = 0
       dialog.classList.add('flying')
+      if (model) flyer.prepend(model.element)
       flyer.hidden = false
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(tick)

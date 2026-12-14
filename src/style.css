@@ -1,3 +1,4 @@
+@import './handwriting.css';
 @import './sheets.css';
 @import './ornament.css';
 @import './reader.css';
@@ -26,7 +27,8 @@
   --cream: #fff3d9;
   --line: rgb(247 214 165 / 0.38);
   --song: 'SongUI', 'Songti SC', SimSun, Song, serif;
-  --pen: 'Kaiti SC', STKaiti, KaiTi, 'DFKai-SB', 'Bradley Hand', 'Segoe Print', SongUI, Song, serif;
+  --pen:
+    LetterInk, 'Kaiti SC', STKaiti, KaiTi, 'DFKai-SB', 'Bradley Hand', 'Segoe Print', SongUI, Song, serif;
   --ui: system-ui, 'PingFang SC', 'Microsoft YaHei', SongUI, Song, sans-serif;
   --side: clamp(26px, 3.3vw, 72px);
   --bottom: max(4.3dvh, 22px, env(safe-area-inset-bottom));
@@ -138,6 +140,7 @@ svg {
 }
 #star::after {
   content: '';
+  pointer-events: none;
   position: absolute;
   inset: -80%;
   background: radial-gradient(closest-side, #fffff8a6 1%, #ffce6a42 22%, #ffb83e0d 59%, transparent);

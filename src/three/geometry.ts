@@ -101,6 +101,15 @@ export class Model {
       phase: this.lights.length * 3.711,
     })
   }
+  localVertex(point: Vec, normal: Vec, color: number, style = 0, shade = 1) {
+    return this.vertex(
+      point.applyMatrix4(this.local),
+      normal.transformDirection(this.local),
+      color,
+      style,
+      shade,
+    )
+  }
   vertex(p: Vec, n: Vec, color: number, style = 0, shade = 1) {
     const i = this.count * 10
     if (i === this.vertices.length) {
@@ -129,9 +138,10 @@ export class Model {
   }
   tri(a: Vec, b: Vec, c: Vec, color: number, style = 0) {
     const n = V().subVectors(b, a).cross(V().subVectors(c, a)).normalize()
-    const i = this.vertex(a, n, color, style)
-    this.vertex(b, n, color, style)
-    this.vertex(c, n, color, style)
+    n.transformDirection(this.local)
+    const i = this.vertex(this.point.copy(a).applyMatrix4(this.local), n, color, style)
+    this.vertex(this.point.copy(b).applyMatrix4(this.local), n, color, style)
+    this.vertex(this.point.copy(c).applyMatrix4(this.local), n, color, style)
     this.face(i, i + 1, i + 2)
   }
   part(shape: BufferGeometry, at: Vec, scale: Vec, color: number, style = 0, rotate?: Quaternion) {

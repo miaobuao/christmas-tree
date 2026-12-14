@@ -6,7 +6,7 @@ interface Env {
   TREE_ADMIN_KEY?: string
 }
 
-const pageSize = 36
+const pageSize = 48
 const maxRequest = limits.photo + limits.thumb + 16 * 1024
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })

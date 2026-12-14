@@ -89,7 +89,7 @@ dialog.reader {
   filter: drop-shadow(2px 4px 6px #3c130844);
 }
 .lettercard .body {
-  font: 500 21px/1.95 var(--pen);
+  font: 400 24px/1.7 var(--pen);
   margin: 8px auto 18px;
   color: #342334;
 }
@@ -125,7 +125,7 @@ dialog.reader {
   white-space: pre-wrap;
   outline: 1px solid #b8864e66;
   outline-offset: -6px;
-  font: 500 clamp(18px, 5vw, 21px)/1.75 var(--pen);
+  font: 400 clamp(20px, 5.4vw, 24px)/1.6 var(--pen);
   padding: 18px 28px;
   rotate: -1deg;
 }
@@ -233,7 +233,7 @@ dialog.reader {
     padding-inline: 25px;
   }
   .lettercard .body {
-    font-size: 19px;
+    font-size: 22px;
   }
   .reader #content {
     padding-inline: 22px;

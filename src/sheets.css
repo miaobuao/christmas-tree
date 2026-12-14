@@ -142,6 +142,7 @@ dialog textarea {
   padding: 12px 15px;
 }
 dialog textarea {
+  font: 400 19px/1.55 var(--pen);
   resize: none;
   display: block;
   padding-bottom: 35px;
@@ -153,6 +154,7 @@ dialog input:focus {
 }
 dialog input::placeholder,
 dialog textarea::placeholder {
+  font-family: var(--ui);
   color: #cddbee99;
   font-size: 14px;
 }
@@ -320,7 +322,7 @@ dialog textarea::placeholder {
   background: #061122ec;
 }
 .with-photo textarea {
-  font: 500 18px/1.5 var(--pen);
+  font: 400 20px/1.55 var(--pen);
   color: #282138;
   caret-color: #955522;
   background: none;
@@ -471,7 +473,7 @@ legend {
   object-fit: cover;
   rotate: -4deg;
 }
-.entry > span:not(.jewel) {
+.entry > span:not(.jewel, .toy) {
   flex: 1;
   min-width: 0;
   display: grid;
@@ -509,7 +511,7 @@ legend {
   filter: drop-shadow(0 6px 23px #f4c87741);
 }
 .body {
-  font: 500 18px/1.95 var(--song);
+  font: 400 20px/1.82 var(--pen);
   text-wrap: pretty;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -582,16 +584,16 @@ legend {
   width: 0;
   min-width: 100%;
   padding: 15px 4px 5px;
-  font: 500 clamp(18px, 4.8vw, 22px)/1.6 var(--pen);
+  font: 400 clamp(20px, 5vw, 24px)/1.54 var(--pen);
   color: #2f243b;
   letter-spacing: 0.038em;
-  transform: skewX(-4deg);
+  transform: rotate(-0.6deg);
 }
 .print.long {
   transform: none;
 }
 .print.long .body {
-  font-size: 17px;
+  font-size: 19px;
   text-align: start;
   transform: none;
   padding-inline: 3px;
@@ -670,7 +672,7 @@ dialog.unwrapped {
   margin: 0 0 10px;
 }
 .unwrapped .body {
-  font-size: 16px;
+  font-size: 19px;
 }
 .unwrapped .from {
   margin-top: 11px;

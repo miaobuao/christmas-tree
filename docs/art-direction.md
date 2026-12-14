@@ -2,13 +2,15 @@
 
 经典版的美术素材使用内置 imagegen 生成。当前使用文末的[灯带底图](#仅留灯带与顶星)，最初的构图保留在文档目录中。场景是固定镜位的横、竖两幅图，图中没有页面文字或交互控件。信封和礼盒分格导出，保留挂饰透明度，项目用 WebP 本地加载。树枝挂点写在 [场景代码](../src/scene.ts) 中，横版以 1672 × 941、竖版以 941 × 1672 为基准。应用会从当前构图提取暖色高光来定位灯泡。
 
-3D 版用 [Three.js 场景代码](../src/three/main.ts) 生成几何体、光照、天空和粒子，页面不引用本节的美术文件。两版的照片均读取同一条用户上传记录。
+3D 版用 [Three.js 场景代码](../src/three/main.ts) 生成几何体、光照、天空和粒子，页面不引用本节的美术文件。两版的照片均读取同一条用户上传记录。12 种小挂件共用[建模代码](../src/three/charms.ts)。3D 版在浏览器里即时渲染，经典版用 `npm run miniatures` 预先生成[透明缩略图](../public/miniatures)。
 
 经典版桌面和手机使用不同的取景。切换断点时，需要同步更改 [页面](../index.html)、[样式](../src/classic.css) 和 [媒体查询](../src/dom.ts)。
 
 ## 字体与音乐
 
 - 英文题字选用 Great Vibes，中文页面文字选用 Noto Serif SC。通过 Fontsource 获取，在站内托管。界面用常用字子集，用户自定义内容可使用完整简体字库。授权文件为 [Great Vibes](../public/fonts/great-vibes-OFL.txt)、[Noto Serif SC](../public/fonts/noto-serif-sc-OFL.txt)。
+- 留言、拍立得白边、挂件小卡和礼物赠言使用[小赖字体 Xiaolai Regular v3.126](https://github.com/lxgw/kose-font/releases/tag/v3.126)，遵循 [SIL Open Font License 1.1](../public/fonts/xiaolai-OFL.txt)。常用祝词、拉丁字母与标点共用一个约 132 KiB 的 WOFF2 文件，其他汉字按 Unicode 范围分成 14 份，浏览器只加载用到的部分。缺字时使用本机字体。3D 版在字体就绪后重新排版，把字画到纸面纹理上。
+- 字体子集已随项目提交。如需重新生成，下载上述版本的 `Xiaolai-Regular.ttf`，安装 `fonttools[woff]`，在项目根目录运行 `python scripts/handwriting.py /path/to/Xiaolai-Regular.ttf`，再运行 `npm run format`。脚本会校验源文件并生成站内字体文件和[对应的 CSS](../src/handwriting.css)。
 - 树形标志和控件线稿分别见 [tree.svg](../public/tree.svg) 和 [icons.ts](../src/icons.ts)。
 - [音乐盒](../src/music.ts) 中的旋律与泛音包络由项目直接编写，用 Web Audio 实时合成。
 

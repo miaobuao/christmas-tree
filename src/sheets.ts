@@ -1,13 +1,15 @@
 import { api, list, photoUrl, preparePhoto } from './api'
 import { $, toast, reduced } from './dom'
 import { icon } from './icons'
-import { takeFlight, type Lift } from './flight'
+import { takeFlight, type LiveObject } from './flight'
 import { pendant, ornamentArt } from './ornament'
 import {
   kinds,
   limits,
   shows,
   shapes,
+  isCharm,
+  type Charm,
   type Shape,
   type Kind,
   type Filter,
@@ -37,7 +39,8 @@ interface Actions {
 }
 
 export interface SheetImages {
-  lift?: (wish: Wish) => Lift | undefined
+  miniature?: (key: Charm) => string
+  lift?: (wish: Wish, fromTree: boolean) => LiveObject
   art: (wish: Wish) => string
   postcard: () => string
 }
@@ -125,7 +128,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
         ${
           kind === 'gift'
             ? ''
-            : `<fieldset class="mounts" aria-label="挂饰造型">
+            : `<div class="collection"><span>挂饰造型 · ${Object.keys(shapes).length} 款</span><button type="button" aria-controls="styles" aria-expanded="false">展开全部</button></div><fieldset id="styles" class="mounts" aria-label="挂饰造型">
           ${(Object.keys(shapes) as Shape[])
             .map(
               (key) => `<label>
@@ -169,23 +172,36 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       let url = ''
       const mounts = $('.mounts', form)
       const preview = $('.mounted-preview', pick)
+      const expand = $('.collection button', form)
+      expand.onclick = () => {
+        const all = mounts.classList.toggle('all')
+        expand.setAttribute('aria-expanded', String(all))
+        expand.textContent = all ? '收起' : '展开全部'
+        if (!all) $('input:checked', mounts).scrollIntoView({ block: 'nearest' })
+      }
       function updateShape() {
         const photo = !!picture || kind === 'photo'
         const key = $<HTMLInputElement>('input:checked', mounts).value as Shape
         const classic = key === 'classic'
         const label = classic ? (photo ? '拍立得' : '信封') : shapes[key]
-        const mounted = !classic && !!picture
+        const mounted = !classic && !!picture && !isCharm(key)
+        $('.collection span', form).textContent = isCharm(key)
+          ? `${label} · 打开后可见${photo ? '照片' : '留言'}`
+          : `挂饰造型 · ${Object.keys(shapes).length} 款`
         $('.stationery', form).classList.toggle('mounted', mounted)
-        img.hidden = !classic || !picture
+        img.hidden = mounted || !picture
         preview.hidden = !mounted
-        preview.innerHTML = mounted ? ornamentArt(key, url) : ''
-        $('#heading').textContent = classic ? (picture ? '写一张拍立得' : spec.title) : `挂一枚${label}`
-        text.placeholder =
-          !classic && photo
-            ? '写在挂饰下的祝福（选填）'
-            : picture
-              ? details.photo.placeholder
-              : spec.placeholder
+        preview.innerHTML = mounted ? ornamentArt(key, url, '', visuals.miniature) : ''
+        $('#heading').textContent = classic
+          ? picture
+            ? '写一张拍立得'
+            : spec.title
+          : `把${photo ? '照片' : '留言'}藏进${label}`
+        text.placeholder = mounted
+          ? '写在挂饰下的祝福（选填）'
+          : picture
+            ? details.photo.placeholder
+            : spec.placeholder
         submitLabel = classic && !picture ? original : `${icon(photo ? 'photo' : 'feather')}挂上${label}`
         submit.innerHTML = submitLabel
       }
@@ -199,7 +215,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
               ? url
                 ? `<img class="sample" src="${url}" alt="">`
                 : icon(photo ? 'photo' : 'message')
-              : ornamentArt(key, url)
+              : ornamentArt(key, url, '', visuals.miniature)
           choice.nextElementSibling!.innerHTML = miniature + label
         })
         updateShape()
@@ -366,7 +382,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
           btn.className = 'entry ' + item.kind
           const shape = pendant(item)
           const miniature = shape
-            ? ornamentArt(shape, item.kind === 'photo' ? visuals.art(item) : undefined)
+            ? ornamentArt(shape, item.kind === 'photo' ? visuals.art(item) : undefined, '', visuals.miniature)
             : `<img loading="lazy" src="${visuals.art(item)}" alt="">`
           btn.innerHTML = `${miniature}
             <span><b></b><small></small></span><i>${icon(item.kind)}</i>`
@@ -399,7 +415,20 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
     const shape = pendant(wish)
     const note = '<p class="body" dir="auto" hidden></p>'
     let visual: string
-    if (shape) {
+    const spatial = !!visuals.lift && !unwrapped
+    const sealed = shape && isCharm(shape)
+    if (spatial) {
+      const object = closed
+        ? '<button class="hero parcel" aria-label="打开礼盒"></button>'
+        : kind === 'photo'
+          ? '<button class="hero portrait" aria-label="放大照片"></button>'
+          : '<div class="hero" role="img" aria-label="立体圣诞来信"></div>'
+      visual = `${object}${closed ? '' : note}
+        <div class="pages" hidden>
+        <button class="prev" aria-label="上一页">‹</button><span aria-live="polite"></span><button class="next" aria-label="下一页">›</button></div>`
+    } else if (sealed) {
+      visual = `<div class="hero keepsake">${ornamentArt(shape)}</div>${kind === 'photo' ? `<button class="portrait" aria-label="放大照片"><img src="${photoUrl(id, true)}" alt="藏在挂件里的照片"></button>` : ''}${note}`
+    } else if (shape) {
       const art = ornamentArt(shape, kind === 'photo' ? photoUrl(id, true) : undefined)
       visual = `<div class="hero keepsake">
         ${kind === 'photo' ? `<button class="portrait" aria-label="放大照片">${art}</button>` : art}
@@ -414,7 +443,9 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
         <span class="flourish">${icon('snow')}</span></article>`
     } else visual = note
     screen(
-      unwrapped ? 'unwrapped' : 'reader ' + kind + (shape ? ' framed' : ''),
+      unwrapped
+        ? 'unwrapped'
+        : 'reader ' + kind + (spatial ? ' spatial' : shape ? (sealed ? ' framed sealed' : ' framed') : ''),
       `<h2 id="heading">${title}</h2>
       ${visual}
       <p class="from"></p>
@@ -431,11 +462,24 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       const body = $('.body', content)
       body.hidden = false
       body.textContent = wish.text
-      if (!shape && kind === 'photo' && (wish.text.length > 40 || wish.text.split('\n').length > 3)) {
+      if (
+        !spatial &&
+        !shape &&
+        kind === 'photo' &&
+        (wish.text.length > 40 || wish.text.split('\n').length > 3)
+      ) {
         $('.print', content).classList.add('long')
       }
     }
-    if (kind === 'photo') {
+    const model = spatial ? visuals.lift!(wish, !!branch) : undefined
+    if (model && kind === 'photo') {
+      const button = $('.portrait', content)
+      button.onclick = () => {
+        const expanded = dialog.classList.toggle('expanded')
+        button.setAttribute('aria-label', expanded ? '缩小照片' : '放大照片')
+        model.expand(expanded)
+      }
+    } else if (kind === 'photo') {
       const btn = $('.portrait', content)
       const image = $<HTMLImageElement>('img', btn)
       const hero = $('.hero', content)
@@ -479,13 +523,14 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
           if (dialog.classList.contains('opening')) return
           if (reduced.matches) return reveal()
           dialog.classList.add('opening')
+          model?.open()
           const timer = window.setTimeout(reveal, 460)
           release = () => clearTimeout(timer)
         }
         $('.parcel', content).onclick = $('.primary', content).onclick = unwrap
       } else $('.replay', content).onclick = reveal
     }
-    if (branch) flight = takeFlight(dialog, wish, branch, visuals.lift, resumed)
+    if (branch || model) flight = takeFlight(dialog, wish, branch, model, resumed)
     $('.send', content).onclick = () => {
       // Restore the 3D model before taking the sharing postcard.
       flight?.dispose()

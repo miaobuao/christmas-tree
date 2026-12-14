@@ -10,7 +10,7 @@ export function inscription(text: string, redraw?: () => void) {
   const pen = canvas.getContext('2d')!
   const family = getComputedStyle(document.documentElement).getPropertyValue('--pen')
   const line = text.trim().replace(/\s+/gu, ' ')
-  const font = (size: number) => `600 ${size}px ${family}`
+  const font = (size: number) => `400 ${size}px ${family}`
   function write() {
     pen.clearRect(0, 0, canvas.width, canvas.height)
     const width = 490
@@ -50,7 +50,7 @@ export function inscription(text: string, redraw?: () => void) {
   // texture when the web font has finished loading (even in reduced motion).
   write()
   void document.fonts
-    .load(font(80), line)
+    .load('400 80px LetterInk', line)
     .then(() => {
       write()
       redraw?.()

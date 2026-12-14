@@ -64,6 +64,7 @@ test('classic and 3D publish in both directions with live ownership, photos and 
   await expect(classic.locator('.reader .ball')).toBeVisible()
   await expect(classic.locator('.flight')).toHaveCount(0)
   await expect(classic.locator('.body')).toHaveText('从另一面看见你')
+  await expect(classic.locator('.body')).toHaveCSS('font-family', /^LetterInk\b/)
   await classic.locator('.remove').click()
   await classic.getByText('确认摘下').click()
   await expect(page.locator(`.pendant[data-id="${id}"]`)).toHaveCount(0)
@@ -102,16 +103,19 @@ test('classic and 3D publish in both directions with live ownership, photos and 
   await expect(pendant).toHaveAccessibleDescription(caption.replace('\n', ' '))
   await expect.poll(() => images).toContain(`/api/wishes/${photo}/thumb`)
   await pendant.click()
-  await expect(page.locator('.portrait img')).toHaveJSProperty('naturalWidth', 620)
-  await expect(page.locator('.print figcaption')).toHaveJSProperty('textContent', caption)
-  await expect(page.locator('.print figcaption b')).toHaveCount(0)
-  expect(images).toContain(`/api/wishes/${photo}/photo`)
+  await expect(page.locator('.portrait canvas')).toBeVisible()
+  await expect(page.locator('.reader .body')).toHaveJSProperty('textContent', caption)
+  await expect(page.locator('.reader .body b,.reader img')).toHaveCount(0)
+  await expect.poll(() => images).toContain(`/api/wishes/${photo}/photo`)
+  await page.locator('.portrait').click()
+  await expect(page.locator('.expanded .portrait canvas')).toBeVisible()
   await page.locator('.send').click()
   const link = await page.getByLabel('分享链接').inputValue()
   expect(link).toBe(new URL('/3d/?wish=' + photo, page.url()).href)
   await expect(page.locator('.postcard')).toHaveAttribute('src', /^data:image\/jpeg/)
   await page.goto(link)
-  await expect(page.locator('.print .body')).toHaveJSProperty('textContent', caption)
+  await expect(page.locator('.reader .body')).toHaveJSProperty('textContent', caption)
+  await expect(page.locator('.portrait canvas')).toBeVisible()
   await page.locator('.close').click()
   await page.locator('#book').click()
   await page.getByRole('button', { name: '我的', exact: true }).click()
@@ -155,7 +159,8 @@ test('both views start empty and procedural gifts and the book use no art files'
   await page.locator('#book').click()
   await expect(page.locator('.entry')).toHaveCount(3)
   await page.locator('.entry.message').click()
-  await expect(page.locator('.letter')).toHaveAttribute('src', /^data:image\/png/)
+  await expect(page.locator('.reader .hero canvas')).toBeVisible()
+  await expect(page.locator('.lettercard,.reader img')).toHaveCount(0)
   await page.locator('.close').click()
   await page.locator('#tip').click()
   await expect(page.locator('#winter')).toHaveAttribute('data-show', 'meteor')
@@ -164,7 +169,8 @@ test('both views start empty and procedural gifts and the book use no art files'
     [2, 'firework'],
   ] as const) {
     await page.locator(`.pendant[data-id="${id}"]`).click()
-    await expect(page.locator('.parcel img')).toHaveAttribute('src', /^data:image\/png/)
+    await expect(page.locator('.parcel canvas')).toBeVisible()
+    await expect(page.locator('.parcel img')).toHaveCount(0)
     await page.getByText('拆开礼物').click()
     await expect(page.locator('#winter')).toHaveAttribute('data-show', effect)
     await capture(page, 'model-' + effect)
@@ -237,4 +243,207 @@ test('without WebGL2 the same shared wish opens in the classic view', async ({ p
   await page.getByRole('link', { name: '用经典版打开同一棵树' }).click()
   await expect(page).toHaveURL(/\/\?wish=3$/)
   await expect(page.getByText('拆开礼物')).toBeVisible()
+})
+
+test('a delayed full photo replaces an already rendered smaller thumbnail in 3D', async ({ page }) => {
+  const issues = watchScene(page)
+  const item = {
+    id: 1,
+    kind: 'photo',
+    text: '初雪',
+    shape: 'classic',
+    author: '冬天',
+    created: Date.now(),
+    mine: false,
+    gift: null,
+  }
+  await page.route('**/api/wishes?filter=all', (r) =>
+    r.fulfill({ json: { items: [item], total: 1, more: false } }),
+  )
+  const solid = (size: number, fill: string) => ({
+    contentType: 'image/svg+xml',
+    body: `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
+  })
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/wishes/1/thumb', (r) => r.fulfill(solid(72, 'red')))
+  await page.route('**/api/wishes/1/photo', async (r) => {
+    await waiting
+    await r.fulfill(solid(620, 'lime'))
+  })
+  await page.goto('/3d/')
+  await page.locator('.pendant').click()
+  const print = page.locator('.portrait canvas')
+  const center = async () => {
+    const shot = await print.screenshot()
+    return page.evaluate(async (data) => {
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + data
+      await img.decode()
+      const pen = document.createElement('canvas').getContext('2d')!
+      pen.drawImage(img, img.width / 2, img.height / 2, 1, 1, 0, 0, 1, 1)
+      const [red, green] = pen.getImageData(0, 0, 1, 1).data
+      return green - red
+    }, shot.toString('base64'))
+  }
+  await expect.poll(center).toBeLessThan(-200)
+  release()
+  await expect.poll(center).toBeGreaterThan(200)
+  await print.click()
+  await expect.poll(center).toBeGreaterThan(200)
+  expect(issues).toEqual([])
+})
+
+test('a letter keeps its ink at a grazing angle and turns pages on the same WebGL surface', async ({
+  page,
+}) => {
+  test.setTimeout(45000)
+  const issues = watchScene(page)
+  await page.setViewportSize({ width: 420, height: 820 })
+  const text = ['初雪落在掌心', '祝你平安喜乐', '星星亮起来了', '树下再见', '圣诞快乐', '愿明年也相聚'].join(
+    '\n',
+  )
+  const item = {
+    id: 1,
+    kind: 'message',
+    text,
+    shape: 'classic',
+    author: '小雪',
+    created: Date.now(),
+    mine: false,
+    gift: null,
+  }
+  await page.route('**/api/wishes?filter=all', (r) =>
+    r.fulfill({ json: { items: [item], total: 1, more: false } }),
+  )
+  await page.goto('/3d/')
+  await page.locator('.pendant').click()
+  const hero = page.locator('.hero')
+  const surface = await hero.locator('canvas').elementHandle()
+  await expect(page.locator('.pages span')).toHaveText('1 / 2')
+  await expect(page.locator('.body')).toHaveJSProperty('textContent', text)
+  await expect
+    .poll(() =>
+      page.evaluate(() => [...document.fonts].some((f) => f.family === 'LetterInk' && f.status === 'loaded')),
+    )
+    .toBe(true)
+  await page.evaluate(() => document.fonts.ready)
+  const rect = (await hero.boundingBox())!
+  const cx = rect.x + rect.width / 2,
+    cy = rect.y + rect.height / 2
+  const stable = () =>
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+  const facing = await hero.screenshot()
+  await page.mouse.move(cx, cy)
+  await page.mouse.down()
+  await page.mouse.move(cx - rect.width * 0.45, cy, { steps: 4 })
+  await stable()
+  const side = await hero.screenshot()
+  expect(side.equals(facing)).toBe(false)
+  // Leave the pointer in place. Only the glyphs on the paper can change
+  // between the two frames in reduced-motion mode.
+  await page.locator('.next').evaluate((el) => (el as HTMLButtonElement).click())
+  await expect(page.locator('.pages span')).toHaveText('2 / 2')
+  await stable()
+  const next = await hero.screenshot()
+  const changed = await page.evaluate(
+    async (images) => {
+      const [a, b] = await Promise.all(
+        images.map(async (base64) => {
+          const img = new Image()
+          img.src = 'data:image/png;base64,' + base64
+          await img.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = img.width
+          canvas.height = img.height
+          const pen = canvas.getContext('2d')!
+          pen.drawImage(img, 0, 0)
+          return pen.getImageData(0, 0, img.width, Math.floor(img.height * 0.4)).data
+        }),
+      )
+      let pixels = 0
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 35) pixels++
+      return pixels
+    },
+    [side.toString('base64'), next.toString('base64')],
+  )
+  expect(changed).toBeGreaterThan(40)
+  await page.mouse.up()
+  expect(await surface!.evaluate((el) => el === document.querySelector('.hero canvas'))).toBe(true)
+  expect(issues).toEqual([])
+})
+
+test('both trees leave room for 24 clickable wishes and the other 24 can be found around the back', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  const keys = [
+    'classic',
+    'ball',
+    'star',
+    'snow',
+    'candy',
+    'ginger',
+    'deer',
+    'santa',
+    'hat',
+    'stocking',
+    'bell',
+    'snowman',
+    'mitten',
+    'wreath',
+    'drum',
+    'horse',
+  ]
+  const items = Array.from({ length: 48 }, (_, i) => ({
+    id: i + 1,
+    kind: 'message',
+    shape: keys[i % keys.length],
+    author: '冬天',
+    text: '初雪',
+    gift: null,
+    mine: false,
+    created: Date.now(),
+  }))
+  await page.route('**/api/wishes?filter=all', (r) => r.fulfill({ json: { items, total: 48, more: false } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const path of ['/', '/3d/']) {
+    const issues = path === '/3d/' ? watchScene(page) : []
+    await page.goto(path)
+    if (path === '/3d/') await expect(page.locator('#welcome')).toBeHidden({ timeout: 12000 })
+    await expect(page.locator('[data-id]')).toHaveCount(path === '/' ? 24 : 48)
+    await expect(page.locator('[data-id]:visible')).toHaveCount(24)
+    await expect
+      .poll(() =>
+        page.locator('[data-id]:visible').evaluateAll(
+          (nodes) =>
+            nodes.filter((el) => {
+              const box = el.getBoundingClientRect()
+              return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+            }).length,
+        ),
+      )
+      .toBe(24)
+    await page.locator('[data-id="5"]').click()
+    await expect(page.locator('.body')).toHaveText('初雪')
+    await expect(page.locator(path === '/' ? '.reader .toy.candy' : '.reader .hero canvas')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.locator('[data-compose=message]').click()
+    await page.locator('.collection button').click()
+    await expect(page.locator('.mounts input')).toHaveCount(16)
+    await page.getByRole('radio', { name: '木马' }).check()
+    await expect(page.locator('#heading')).toContainText('木马')
+    await page.keyboard.press('Escape')
+    if (path === '/3d/') {
+      for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight')
+      await expect(page.locator('[data-id="25"]')).toBeVisible()
+      await expect(page.locator('[data-id="1"]')).toBeHidden()
+    }
+    expect(issues).toEqual([])
+  }
 })

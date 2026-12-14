@@ -170,3 +170,93 @@ body:has(#welcome:not([hidden])) footer {
 #targets .pendant {
   pointer-events: auto;
 }
+/* Keep the same WebGL surface in the air and in the reader. The plain text
+   alternative is retained for assistive technology, not drawn over the mesh. */
+dialog.reader.spatial {
+  width: min(648px, 100vw);
+}
+.reader.spatial #content {
+  padding: 43px 13px 21px;
+}
+.spatial .hero {
+  position: relative;
+  display: block;
+  width: min(100%, 68dvh, 556px);
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0;
+  touch-action: pan-y;
+  cursor: grab;
+  background: none;
+  user-select: none;
+}
+.spatial .hero:active {
+  cursor: grabbing;
+  transform: none;
+}
+.spatial .portrait {
+  cursor: zoom-in;
+}
+.spatial.expanded .portrait {
+  cursor: zoom-out;
+  width: min(94vw, 78dvh, 848px);
+}
+.spatial .parcel {
+  width: min(85vw, 51dvh, 420px);
+  cursor: pointer;
+}
+.spatial .parcel::before {
+  inset: -12%;
+  pointer-events: none;
+}
+.spatial .body {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre-wrap;
+}
+.spatial .sculpture {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.spatial .hero .sculpture {
+  filter: drop-shadow(1px 11px 15px #00091b77) drop-shadow(0 0 15px #ffe5bc26);
+}
+.spatial .from {
+  margin-top: 5px;
+}
+.spatial .pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.pages button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  font: 22px var(--song);
+  background: #03192c85;
+}
+.pages span {
+  font: 15px var(--song);
+  color: var(--gold);
+}
+.spatial .flight {
+  aspect-ratio: 1;
+}
+@media (max-height: 580px) {
+  .spatial .hero {
+    width: min(100%, 60dvh);
+  }
+  .reader.spatial #content {
+    padding: 10px 16px;
+  }
+}

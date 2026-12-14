@@ -2,7 +2,7 @@ import { photoUrl } from './api'
 import { pendant, ornamentArt } from './ornament'
 import { inscription } from './inscription'
 import { $, portrait, reduced, cap } from './dom'
-import { kinds, type Wish } from './model'
+import { kinds, hangingScale, type Wish } from './model'
 
 function art(wish: Wish) {
   if (wish.kind === 'photo') return photoUrl(wish.id, true)
@@ -17,17 +17,32 @@ export const illustrations = { art, postcard: () => '/art/noel-lights.webp' }
 // Anchors measured on each plate, in its own coordinate system. Last two
 // values are base angle in degrees and relative size.
 const branches = [
-  [786, 281, 422, 692, -12, 0.9],
-  [899, 356, 534, 776, 9, 0.93],
-  [704, 426, 335, 845, -11, 1],
-  [832, 492, 468, 916, 8, 1],
-  [976, 501, 609, 928, 11, 1.04],
-  [638, 609, 271, 1039, -8, 1.05],
-  [935, 667, 577, 1116, 9, 1.05],
-  [779, 634, 414, 1065, -7, 1],
-  [1082, 681, 713, 1123, 13, 0.95],
+  [796, 227, 428, 632, -9, 0.88],
+  [875, 253, 512, 659, 9, 0.87],
+  [756, 307, 386, 715, -12, 0.9],
+  [857, 332, 493, 747, 6, 0.93],
+  [710, 381, 341, 798, -10, 0.94],
+  [810, 396, 442, 821, 7, 0.91],
+  [947, 385, 585, 803, 10, 0.93],
+  [675, 465, 302, 883, 6, 0.98],
+  [775, 468, 402, 897, -13, 1],
+  [875, 451, 513, 873, -9, 1],
+  [986, 475, 630, 902, 13, 0.98],
+  [651, 545, 275, 985, -11, 0.98],
+  [792, 546, 427, 985, 6, 1],
+  [919, 532, 558, 965, 14, 0.99],
+  [1029, 547, 673, 981, 8, 1],
+  [616, 615, 239, 1055, -9, 0.98],
+  [752, 616, 379, 1056, 6, 1],
+  [889, 603, 535, 1043, -7, 1],
+  [1037, 626, 685, 1060, -8, 0.98],
+  [585, 695, 205, 1148, -11, 0.98],
+  [702, 682, 332, 1131, 6, 1],
+  [832, 675, 470, 1122, -7, 1],
+  [956, 694, 596, 1142, 9, 1],
+  [1082, 700, 726, 1153, 13, 0.98],
 ]
-const order = [8, 3, 2, 4, 6, 7, 0, 1, 5]
+const order = [9, 4, 14, 16, 1, 22, 7, 6, 12, 3, 18, 20, 0, 17, 11, 10, 5, 23, 2, 15, 8, 21, 13, 19]
 const frame = $('#frame')
 const world = $('#world')
 const layer = $('#ornaments')
@@ -73,7 +88,7 @@ export function hang(items: Wish[], open: (wish: Wish, branch: HTMLElement) => v
     }
     item.onclick = () => open(wish, item)
     existing.delete(wish.id)
-    const scale = shape ? 9.8 : { message: 8.3, gift: 7.5, photo: 7.6 }[wish.kind]
+    const scale = hangingScale(wish.shape, wish.kind) * (shape ? 9.9 : wish.kind === 'gift' ? 7.9 : 8.3)
     item.style.cssText = `left:${100 * (portrait.matches ? px / 941 : x / 1672)}%;
       top:${100 * (portrait.matches ? py / 1672 : y / 941)}%; --angle:${angle}deg;
       --size:${scale * size}; --period:${2.5 + (index % 4) * 0.36}s; --delay:${-index * 0.84}s`

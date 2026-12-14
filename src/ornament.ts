@@ -1,4 +1,4 @@
-import { isShape, type Ornament, type Wish } from './model'
+import { isCharm, type Charm, isShape, type Ornament, type Wish } from './model'
 
 export function pendant(wish: Wish): Ornament | undefined {
   return wish.kind !== 'gift' && isShape(wish.shape) && wish.shape !== 'classic' ? wish.shape : undefined
@@ -44,7 +44,16 @@ function outline(shape: Ornament, gold: string, cold: string, red: string) {
   )
 }
 
-export function ornamentArt(shape: Ornament, photo?: string, extra = '') {
+export function ornamentArt(
+  shape: Ornament,
+  photo?: string,
+  extra = '',
+  miniature?: (type: Charm) => string,
+) {
+  if (isCharm(shape)) {
+    const src = miniature ? miniature(shape) : `/miniatures/${shape}.webp`
+    return `<span class="toy ${shape} ${extra}"><img alt="" draggable="false" src="${src}"></span>`
+  }
   const id = 'gem' + ++serial
   const gold = `url(#${id}g)`,
     cold = `url(#${id}i)`,
