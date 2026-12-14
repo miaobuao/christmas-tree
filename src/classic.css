@@ -1,0 +1,24 @@
+@import './style.css';
+
+#world {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  isolation: isolate;
+  background: #041328;
+}
+#world::before {
+  content: '';
+  position: absolute;
+  inset: -60px;
+  background: center / cover url('/art/noel.webp');
+  filter: blur(28px);
+  opacity: 0.5;
+  display: none;
+}
+@media (aspect-ratio > 214/100) {
+  #world::before {
+    display: block;
+  }
+}

@@ -1,4 +1,4 @@
-import { api, art, examples, list, photoUrl, preparePhoto } from './api'
+import { api, list, photoUrl, preparePhoto } from './api'
 import { $, toast } from './dom'
 import { icon } from './icons'
 import { kinds, limits, shows, type Kind, type Filter, type Show, type Wish } from './model'
@@ -8,26 +8,28 @@ const content = $('#content')
 const close = $('.close', dialog)
 const details = {
   message: { title: '写一封圣诞留言', placeholder: '今年圣诞，想对谁说些什么？', submit: '挂上留言' },
-  photo: { title: '挂一张照片', placeholder: '写下照片里的故事（选填）', submit: '挂上照片' },
+  photo: { title: '挂一张照片', placeholder: '写在相纸上的留言（选填）', submit: '挂上照片' },
   gift: { title: '送一份圣诞礼物', placeholder: '写一张礼物卡，拆开后才能看到（选填）', submit: '挂上礼物' },
 }
 const filters = { all: '全部', ...kinds, mine: '我的' }
 const explanation = (err: unknown) => (err instanceof Error ? err.message : '操作失败，请稍后再试。')
 const dateLabel = (wish: Wish) =>
-  wish.created
-    ? new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(
-        wish.created,
-      )
-    : '圣诞小镇'
+  new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(wish.created)
 const heading = (title: string) => `<div class="crest">${icon('snow')}</div><h2 id="heading">${title}</h2>`
 
 interface Actions {
   refresh: (latest?: Wish) => Promise<void>
   play: (effect: Show) => void
   chime: (celebrate?: boolean) => void
+  images: SheetImages
 }
 
-export function sheets({ refresh, play, chime }: Actions) {
+export interface SheetImages {
+  art: (wish: Wish) => string
+  postcard: () => string
+}
+
+export function sheets({ refresh, play, chime, images: visuals }: Actions) {
   let release: (() => void) | undefined
   let generation = 0
   let filter: Filter = 'all'
@@ -78,11 +80,14 @@ export function sheets({ refresh, play, chime }: Actions) {
 
   function compose(kind: Kind) {
     const spec = details[kind]
-    const upload = `<input id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" type="file" hidden>
+    const pickLabel = kind === 'message' ? '添加照片' : '选择照片'
+    const upload = `<div class="photo-input"><input id="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" type="file" hidden>
       <button id="pick" type="button">
-        <span>${icon('photo')}<b>选择照片</b><small>支持 JPG、PNG、WebP，最大 24 MB</small></span>
+        <span>${icon('photo')}<b>${pickLabel}</b><small>支持 JPG、PNG、WebP，最大 24 MB</small></span>
         <img alt="照片预览" hidden><em hidden>更换照片</em>
-      </button>`
+      </button>
+      <button id="detach" type="button" aria-label="移除照片" title="移除照片" hidden>${icon('close')}</button>
+      </div>`
     const choices = `<fieldset><legend>选择拆开时的夜空</legend><div class="gifts">
       ${(Object.keys(shows) as Show[])
         .map(
@@ -96,11 +101,13 @@ export function sheets({ refresh, play, chime }: Actions) {
       'compose',
       `${heading(spec.title)}
       <form>
-        ${kind === 'photo' ? upload : kind === 'gift' ? choices : ''}
+        <div class="stationery ${kind}">
+        ${kind === 'gift' ? choices : upload}
         <div class="note">
           <textarea name="text" aria-label="祝福内容" rows="${kind === 'message' ? 5 : 3}" maxlength="${limits.text}"
             placeholder="${spec.placeholder}" ${kind === 'message' ? 'required' : ''}></textarea>
           <small><span id="length">0</span> / ${limits.text}</small>
+        </div>
         </div>
         <label class="signature">署名<input name="author" autocomplete="nickname" maxlength="${limits.author}" placeholder="匿名的朋友（选填）"></label>
         <div class="error" role="alert"></div>
@@ -112,6 +119,7 @@ export function sheets({ refresh, play, chime }: Actions) {
     const text = $<HTMLTextAreaElement>('textarea', form)
     const submit = $<HTMLButtonElement>('[type=submit]', form)
     const original = submit.innerHTML
+    let submitLabel = original
     const error = $('.error', form)
     let picture: Awaited<ReturnType<typeof preparePhoto>> | undefined
     text.oninput = () => {
@@ -119,11 +127,34 @@ export function sheets({ refresh, play, chime }: Actions) {
       text.setCustomValidity('')
     }
 
-    if (kind === 'photo') {
+    if (kind !== 'gift') {
       const file = $<HTMLInputElement>('#file', form)
       const pick = $<HTMLButtonElement>('#pick', form)
       const img = $<HTMLImageElement>('img', pick)
+      const detach = $<HTMLButtonElement>('#detach', form)
       let url = ''
+      function displayPhoto(prepared?: Awaited<ReturnType<typeof preparePhoto>>) {
+        picture = prepared
+        URL.revokeObjectURL(url)
+        url = prepared ? URL.createObjectURL(prepared.photo) : ''
+        if (prepared) img.src = url
+        else img.removeAttribute('src')
+        img.hidden = $('em', pick).hidden = detach.hidden = !prepared
+        $('span', pick).hidden = Boolean(prepared)
+        $('.stationery', form).classList.toggle('with-photo', Boolean(prepared))
+        $('#heading').textContent = prepared ? '写一张拍立得' : spec.title
+        text.required = kind === 'message' && !picture
+        text.rows = picture ? 2 : kind === 'message' ? 5 : 3
+        text.placeholder = prepared ? details.photo.placeholder : spec.placeholder
+        text.setCustomValidity('')
+        submitLabel = picture ? `${icon('photo')}挂上拍立得` : original
+        submit.innerHTML = submitLabel
+        error.textContent = ''
+      }
+      detach.onclick = () => {
+        displayPhoto()
+        text.focus({ preventScroll: true })
+      }
       release = () => URL.revokeObjectURL(url)
       pick.onclick = () => file.click()
       pick.ondragover = (e) => e.preventDefault()
@@ -137,30 +168,25 @@ export function sheets({ refresh, play, chime }: Actions) {
       }
       async function change(source?: File) {
         if (!source) return
-        pick.disabled = submit.disabled = true
+        detach.disabled = pick.disabled = submit.disabled = true
         error.textContent = ''
         $('b', pick).textContent = '正在准备照片…'
         try {
           const prepared = await preparePhoto(source)
           if (version !== generation) return
-          picture = prepared
-          URL.revokeObjectURL(url)
-          url = URL.createObjectURL(prepared.photo)
-          img.src = url
-          img.hidden = $('em', pick).hidden = false
-          $('span', pick).hidden = true
+          displayPhoto(prepared)
         } catch (err) {
           error.textContent = explanation(err)
         } finally {
-          $('b', pick).textContent = '选择照片'
-          pick.disabled = submit.disabled = false
+          $('b', pick).textContent = pickLabel
+          detach.disabled = pick.disabled = submit.disabled = false
         }
       }
     }
     form.onsubmit = async (e) => {
       e.preventDefault()
       if (busy || submit.disabled) return
-      if (kind === 'message' && !text.value.trim()) {
+      if (kind === 'message' && !picture && !text.value.trim()) {
         text.setCustomValidity('先写一句祝福吧。')
         text.reportValidity()
         return
@@ -170,7 +196,7 @@ export function sheets({ refresh, play, chime }: Actions) {
         return
       }
       const data = new FormData(form)
-      data.set('kind', kind)
+      data.set('kind', picture ? 'photo' : kind)
       if (picture) {
         data.set('photo', picture.photo, 'photo.jpg')
         data.set('thumb', picture.thumb, 'thumb.jpg')
@@ -184,26 +210,26 @@ export function sheets({ refresh, play, chime }: Actions) {
         dialog.close()
         chime(true)
         void refresh(latest)
-        toast(`${kinds[kind]}已挂上圣诞树`)
+        toast(picture ? '拍立得已挂上圣诞树' : `${kinds[kind]}已挂上圣诞树`)
       } catch (err) {
         error.textContent = explanation(err)
       } finally {
         busy = submit.disabled = false
         form.inert = false
-        submit.innerHTML = original
+        submit.innerHTML = submitLabel
       }
     }
   }
 
   function share(wish?: Wish, back?: () => void) {
-    const url = new URL('/', location.origin)
+    const url = new URL(location.pathname, location.origin)
     if (wish) url.searchParams.set('wish', String(wish.id))
     const title = wish ? '有一份圣诞心愿等你打开' : '一起来挂满这棵圣诞树'
     const link = url.toString()
     screen(
       'sharing',
       `${heading(wish ? '分享这份心愿' : '分享圣诞树')}
-      <img class="postcard" src="/art/noel.webp" alt="圣诞树与雪夜小镇">
+      <img class="postcard" src="${visuals.postcard()}" alt="圣诞树与雪夜小镇">
       <p>${title}</p>
       <input readonly aria-label="分享链接">
       <div role="status" class="feedback"></div>
@@ -267,7 +293,7 @@ export function sheets({ refresh, play, chime }: Actions) {
         for (const item of page.items) {
           const btn = document.createElement('button')
           btn.className = 'entry ' + item.kind
-          btn.innerHTML = `<img loading="lazy" src="${art(item)}" alt="">
+          btn.innerHTML = `<img loading="lazy" src="${visuals.art(item)}" alt="">
             <span><b></b><small></small></span><i>${icon(item.kind)}</i>`
           $('b', btn).textContent = item.kind === 'gift' ? '一份待拆的圣诞礼物' : item.text || '一张圣诞照片'
           $('small', btn).textContent = `${item.author} · ${dateLabel(item)}`
@@ -296,18 +322,18 @@ export function sheets({ refresh, play, chime }: Actions) {
     const closed = kind === 'gift' && !unwrapped
     const title = closed ? '一份圣诞礼物' : gift ? shows[gift] : kind === 'photo' ? '圣诞留影' : '圣诞来信'
     const visual = closed
-      ? `<div class="parcel"><img src="${art(wish)}" alt="系着丝带的礼物盒"></div>`
+      ? `<div class="parcel"><img src="${visuals.art(wish)}" alt="系着丝带的礼物盒"></div>`
       : kind === 'photo'
-        ? `<button class="portrait" aria-label="放大照片"><img src="${photoUrl(id)}" alt="枝头的照片"></button>`
+        ? `<figure class="print"><button class="portrait" aria-label="放大照片"><img src="${photoUrl(id)}" alt="枝头的照片"></button><figcaption class="body" dir="auto" hidden></figcaption></figure>`
         : kind === 'message'
-          ? `<img class="letter" src="${art(wish)}" alt="">`
+          ? `<img class="letter" src="${visuals.art(wish)}" alt="">`
           : ''
     screen(
       unwrapped ? 'unwrapped' : 'reader ' + kind,
       `
-      ${visual}
+      ${kind === 'photo' ? '' : visual}
       <h2 id="heading">${title}</h2>
-      <p class="body" hidden></p>
+      ${kind === 'photo' ? visual : '<p class="body" hidden></p>'}
       <p class="from"></p>
       ${gift ? `<button class="${closed ? 'primary' : 'replay secondary'}">${icon(closed ? 'gift' : gift)}${closed ? '拆开礼物' : '再看一次'}</button>` : ''}
       <div class="tools">
@@ -322,6 +348,9 @@ export function sheets({ refresh, play, chime }: Actions) {
       const body = $('.body', content)
       body.hidden = false
       body.textContent = wish.text
+      if (kind === 'photo' && (wish.text.length > 40 || wish.text.split('\n').length > 3)) {
+        $('.print', content).classList.add('long')
+      }
     }
     if (kind === 'photo') {
       const btn = $('.portrait', content)
@@ -371,10 +400,9 @@ export function sheets({ refresh, play, chime }: Actions) {
 
   async function openShared() {
     const id = Number(new URLSearchParams(location.search).get('wish'))
-    if (!id || !Number.isSafeInteger(id)) return
+    if (id <= 0 || !Number.isSafeInteger(id)) return
     try {
-      const item = id < 0 ? examples.find((w) => w.id === id) : await api<Wish>('/' + id)
-      if (!item) throw new Error('没找到这份心愿。')
+      const item = await api<Wish>('/' + id)
       if (!generation) read(item)
     } catch (err) {
       toast(explanation(err))

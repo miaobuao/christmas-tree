@@ -24,6 +24,7 @@
   --cream: #fff3d9;
   --line: rgb(247 214 165 / 0.38);
   --song: 'SongUI', 'Songti SC', SimSun, Song, serif;
+  --pen: 'Kaiti SC', STKaiti, KaiTi, 'DFKai-SB', 'Bradley Hand', 'Segoe Print', SongUI, Song, serif;
   --ui: system-ui, 'PingFang SC', 'Microsoft YaHei', SongUI, Song, sans-serif;
   --side: clamp(26px, 3.3vw, 72px);
   --bottom: max(4.3dvh, 22px, env(safe-area-inset-bottom));
@@ -86,23 +87,6 @@ svg {
 }
 [hidden] {
   display: none !important;
-}
-#world {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  touch-action: none;
-  isolation: isolate;
-  background: #041328;
-}
-#world::before {
-  content: '';
-  position: absolute;
-  inset: -60px;
-  background: center / cover url('/art/noel.webp');
-  filter: blur(28px);
-  opacity: 0.5;
-  display: none;
 }
 #frame {
   --unit: 1dvh;
@@ -668,6 +652,16 @@ footer {
   object-fit: cover;
   filter: saturate(0.94) sepia(0.08);
 }
+.instant:has(.inscription) {
+  padding-bottom: 25%;
+}
+.instant .inscription {
+  position: absolute;
+  left: 5%;
+  width: 90%;
+  height: auto;
+  bottom: 1.3%;
+}
 .instant::after {
   content: '';
   position: absolute;
@@ -742,9 +736,6 @@ footer {
   }
 }
 @media (aspect-ratio > 214/100) {
-  #world::before {
-    display: block;
-  }
   #frame {
     mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
   }
@@ -1035,5 +1026,48 @@ footer {
   }
   #aurora {
     opacity: 0.65;
+  }
+}
+.version {
+  pointer-events: auto;
+  text-decoration: none;
+  gap: 7px;
+  font: 500 15px var(--song);
+  height: 44px;
+  padding: 0 16px;
+  color: var(--gold);
+}
+.version:hover {
+  border-color: var(--gold);
+}
+@media (max-width: 950px) {
+  .version {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 760px), (max-height: 560px) {
+  .version {
+    height: 37px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .version svg {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  header nav {
+    gap: 4px;
+  }
+  header nav .round,
+  header nav .share {
+    width: 31px;
+    height: 31px;
+  }
+  .version {
+    height: 31px;
+    padding: 0 7px;
   }
 }

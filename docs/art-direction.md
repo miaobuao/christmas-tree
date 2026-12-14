@@ -1,8 +1,10 @@
 # 圣诞心愿树 · 画面与素材
 
-四组美术素材使用内置 imagegen 生成。场景是固定镜位的横、竖两幅图，图中没有页面文字或交互控件。挂饰和示例相片分格导出，保留挂饰透明度，项目用 WebP 本地加载。树枝挂点写在 [场景代码](../src/scene.ts) 中，横版以 1672 × 941、竖版以 941 × 1672 为基准。应用会从当前构图提取暖色高光来定位灯泡。
+经典版的三组美术素材使用内置 imagegen 生成。场景是固定镜位的横、竖两幅图，图中没有页面文字或交互控件。信封和礼盒分格导出，保留挂饰透明度，项目用 WebP 本地加载。树枝挂点写在 [场景代码](../src/scene.ts) 中，横版以 1672 × 941、竖版以 941 × 1672 为基准。应用会从当前构图提取暖色高光来定位灯泡。
 
-桌面和手机使用不同的取景。切换断点时，需要同步更改 [页面](../index.html)、[样式](../src/style.css) 和 [媒体查询](../src/dom.ts)。
+3D 版用 [Three.js 场景代码](../src/three/main.ts) 生成几何体、光照、天空和粒子，页面不引用本节的美术文件。两版的照片均读取同一条用户上传记录。
+
+经典版桌面和手机使用不同的取景。切换断点时，需要同步更改 [页面](../index.html)、[样式](../src/style.css) 和 [媒体查询](../src/dom.ts)。
 
 ## 字体与音乐
 
@@ -47,15 +49,4 @@ TOP RIGHT ONLY: One small square gift box, wrapped in rich luxurious RED velvet 
 BOTTOM LEFT ONLY: a single closed horizontal ivory champagne paper envelope with a triangular flap and ruby red wax seal with gold star imprint, exquisite thin gold edge detail.
 BOTTOM RIGHT ONLY: one small square gift wrapped in shiny champagne GOLD paper with a rich dark red crimson velvet ribbon bow on top, luxurious oversized red bow, seen slightly from above, at slight 3/4 angle.
 The envelopes are wider than they are tall. NO background, no floor, no shadows outside the objects, no writing, no people, no scenery or other objects, no labels, no strings, no circles, no graphic elements. The objects must all be complete.
-```
-
-### 示例相片
-
-[cookie.webp](../public/art/cookie.webp) · [cottage.webp](../public/art/cottage.webp) · [snowman.webp](../public/art/snowman.webp)
-
-只使用了前三张相片。
-
-```text
-Use case: photorealistic-natural
-Asset type: A square sheet consisting of FOUR different exquisite, joyful Christmas photographs in a precise 2 by 2 grid, with NO margins and NO gutters, full bleed touching at the edges. All four square photographs exactly the same size. Real photography taken on an analog 50mm lens, nostalgic cozy warm glowing memories to put in a photo album, Christmas in the Alps. Warm fairy light bokeh, gorgeous texture. Top left: An adorable fluffy golden retriever puppy in a red Santa hat, looking at us with a happy face in the snow, Christmas tree lights bokeh in background. Top right: A little snow covered wooden chalet at dusk with windows glowing orange, Christmas lights and a little puff of smoke, snow pines and gorgeous purple pink sunset sky. Bottom left: A little snowman outdoors in a red scarf, black top hat and carrot nose, falling snow and warmly lit winter village in the background. Bottom right: close up of a red enamel mug full of cocoa, marshmallows and a striped candy cane on a wooden cottage table by the window with christmas bokeh lights, pine cones and cookies. No borders, no film frames, no text, no people.
 ```

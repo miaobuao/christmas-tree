@@ -10,7 +10,7 @@
     <link rel="preload" href="/art/noel-portrait.webp" as="image" media="(aspect-ratio <= 4/5)" />
     <link rel="preload" href="/fonts/great-vibes.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/song-ui.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/classic.css" />
     <title>圣诞心愿树 · The Wishing Tree</title>
   </head>
   <body>
@@ -36,6 +36,9 @@
         </div>
       </div>
       <nav aria-label="场景控制">
+        <a href="/3d/" class="glass version" aria-label="进入 3D 版" title="进入 3D 版" data-icon="cube"
+          >3D</a
+        >
         <button
           class="glass round"
           id="music"
@@ -69,7 +72,10 @@
         <span>心愿簿</span><small id="count"></small>
       </button>
       <section class="actions" aria-label="挂上心愿">
-        <p class="hint"><i class="spark"></i>点击树上的挂饰，查看心愿<i class="spark"></i></p>
+        <p class="hint">
+          <i class="spark"></i><span data-filled="点击树上的挂饰，查看心愿">挂上第一份心愿</span
+          ><i class="spark"></i>
+        </p>
         <div class="dock glass">
           <button data-compose="message" data-icon="feather">写留言</button>
           <button data-compose="photo" data-icon="photo">挂照片</button>

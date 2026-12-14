@@ -1,6 +1,17 @@
-import { art } from './api'
+import { photoUrl } from './api'
+import { inscription } from './inscription'
 import { $, portrait, reduced, cap } from './dom'
 import { kinds, type Wish } from './model'
+
+function art(wish: Wish) {
+  if (wish.kind === 'photo') return photoUrl(wish.id, true)
+  const variant = wish.id % 2
+  const file =
+    wish.kind === 'gift' ? (wish.gift === 'firework' ? 'champagne' : 'ruby') : variant ? 'letter' : 'wish'
+  return `/art/${file}.webp`
+}
+
+export const illustrations = { art, postcard: () => '/art/noel.webp' }
 
 // Anchors measured on each plate, in its own coordinate system. Last two
 // values are base angle in degrees and relative size.
@@ -23,32 +34,13 @@ const layer = $('#ornaments')
 export function hang(items: Wish[], open: (wish: Wish) => void) {
   const used = new Set<number>()
   const existing = new Map(Array.from(layer.children, (el) => [Number((el as HTMLElement).dataset.id), el]))
-  const fresh = items.filter((item) => item.id > 0)
   const assigned = new Map<number, number>()
-  for (const { id } of fresh.slice(0, branches.length)) {
+  for (const { id } of items.slice(0, branches.length)) {
     const start = (id - 1) % order.length
     let slot = start
     while (used.has(order[slot])) slot = (slot + 1) % order.length
     used.add(order[slot])
     assigned.set(id, order[slot])
-  }
-  // Keep all undisplaced samples on their original branches. A sample that
-  // lost its place to a real post can fill the remaining ninth slot.
-  const samples = items.filter((item) => item.id < 0)
-  for (const { id } of samples) {
-    const slot = -id - 1
-    if (!used.has(slot)) {
-      used.add(slot)
-      assigned.set(id, slot)
-    }
-  }
-  for (const { id } of samples) {
-    const slot = order.find((index) => !used.has(index))
-    if (slot === undefined) break
-    if (!assigned.has(id)) {
-      used.add(slot)
-      assigned.set(id, slot)
-    }
   }
   for (const wish of items) {
     const index = assigned.get(wish.id)
@@ -65,10 +57,14 @@ export function hang(items: Wish[], open: (wish: Wish) => void) {
       item.innerHTML = `<span class="hang">${
         wish.kind === 'photo' ? `<span class="item instant">${img}</span>` : img
       }</span><span class="caption"></span>`
+      if (wish.kind === 'photo' && wish.text) {
+        $('.instant', item).append(inscription(wish.text))
+        item.setAttribute('aria-description', wish.text)
+      }
       $('.caption', item).textContent = label
-      item.onclick = () => open(wish)
       layer.append(item)
     }
+    item.onclick = () => open(wish)
     existing.delete(wish.id)
     const scale = { message: 8.3, gift: 7.5, photo: 7.6 }[wish.kind]
     item.style.cssText = `left:${100 * (portrait.matches ? px / 941 : x / 1672)}%;

@@ -1,5 +1,9 @@
 // A single family of fine-line, 24-unit illustrations.
 const strokes = {
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7L12 2Zm0 10L3 7m9 5 9-5m-9 5v10"/>',
+  spin: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/>',
+  pause: '<path d="M9 6v12M15 6v12" stroke-width="3"/>',
+  village: '<path d="m2 12 8-8 6 6m-12 0v10h12M8 20v-6h4v6m6-13-4 7h2l-3 4h10l-3-4h2Zm0 11v3"/>',
   share:
     '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.55 6.8-4M8.6 13.45l6.8 4"/>',
   music:

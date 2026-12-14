@@ -1,47 +1,6 @@
-import { limits, type Filter, type Kind, type Show, type Page, type Wish } from './model'
+import { limits, type Filter, type Page } from './model'
 
-const sample = (id: number, kind: Kind, author: string, text: string, gift: Show | null = null): Wish => ({
-  id,
-  kind,
-  author,
-  text,
-  gift,
-  created: 0,
-  mine: false,
-})
-
-// Built-in ornaments don't need a seed migration and have separate, negative IDs.
-export const examples = [
-  sample(-1, 'message', '小满', '今年最后一场雪，想和你一起看。\n记得戴上我织的那条围巾。'),
-  sample(
-    -2,
-    'gift',
-    '冬日邮差',
-    '送你一片会跳舞的夜空。愿明年的旅行清单上，多一个我们一起去过的地方。',
-    'aurora',
-  ),
-  sample(-3, 'photo', '栗子', '第一顶圣诞帽，只戴了三秒钟。还好我按快门够快。'),
-  sample(-4, 'message', '阿屿', '给明年的自己：\n多拍一点傻照片，多坐几趟慢火车，见想见的人。'),
-  sample(-5, 'photo', '南风', '傍晚五点，山谷里的灯一盏一盏亮了。我们借住的小屋是最暖的那一间。'),
-  sample(-6, 'gift', '星星', '还记得小时候在雪地里捂住耳朵等烟花吗？这一场，送给你。', 'firework'),
-  sample(-7, 'message', '林间', '愿你回家的路上，总有一盏灯为你亮着。\n圣诞快乐！'),
-  sample(-8, 'photo', '麦子', '我们给他取名叫十二月，围巾是向邻居借的。'),
-]
-
-const albums = new Map([
-  [-3, 'cookie'],
-  [-5, 'cottage'],
-  [-8, 'snowman'],
-])
-export const photoUrl = (id: number, thumb = false) =>
-  id < 0 ? `/art/${albums.get(id)}.webp` : `/api/wishes/${id}/${thumb ? 'thumb' : 'photo'}`
-export function art(wish: Wish) {
-  if (wish.kind === 'photo') return photoUrl(wish.id, true)
-  const variant = Math.abs(wish.id) % 2
-  const file =
-    wish.kind === 'gift' ? (wish.gift === 'firework' ? 'champagne' : 'ruby') : variant ? 'letter' : 'wish'
-  return `/art/${file}.webp`
-}
+export const photoUrl = (id: number, thumb = false) => `/api/wishes/${id}/${thumb ? 'thumb' : 'photo'}`
 
 export async function api<T>(path = '', init?: RequestInit): Promise<T> {
   const response = await fetch('/api/wishes' + path, { signal: AbortSignal.timeout(20000), ...init }).catch(
@@ -59,11 +18,7 @@ export async function api<T>(path = '', init?: RequestInit): Promise<T> {
 export async function list(filter: Filter = 'all', before?: number): Promise<Page> {
   const params = new URLSearchParams({ filter })
   if (before) params.set('before', String(before))
-  const page = await api<Page>('?' + params)
-  const samples = examples.filter((item) => filter === 'all' || item.kind === filter)
-  if (!page.more) page.items.push(...samples)
-  page.total += samples.length
-  return page
+  return api<Page>('?' + params)
 }
 
 export function listen(refresh: () => void) {
