@@ -1,19 +1,71 @@
 import { batchSize, decode, type BranchPage, type Branches, type Change } from './branches'
-import { limits, type Filter, type Page } from './model'
+import { apiRoot, idPattern, treePath } from './address'
+import { limits, type Filter, type Page, type Wish } from './model'
+import type { Challenge } from './work'
 
-export const photoUrl = (id: number, thumb = false) => `/api/wishes/${id}/${thumb ? 'thumb' : 'photo'}`
+const address = location.pathname.match(/^\/t\/([a-f0-9]{64})\/?$/)
+if (!address && location.pathname !== '/') throw new Error('这棵树的地址不完整')
+export const tree = address?.[1] ?? ''
+export const root = apiRoot(tree)
+export const treeURL = (id = tree) => new URL(treePath(id), location.origin)
+export const validTree = (id: unknown): id is string => typeof id === 'string' && idPattern.test(id)
+
+export const photoUrl = (id: number, thumb = false) => `${root}/wishes/${id}/${thumb ? 'thumb' : 'photo'}`
 
 export async function api<T>(path = '', init?: RequestInit): Promise<T> {
-  const response = await fetch('/api/wishes' + path, { signal: AbortSignal.timeout(20000), ...init }).catch(
-    () => {
-      throw new Error('未能连上圣诞树，请检查网络再试。')
-    },
-  )
+  return jsonRequest<T>(root + '/wishes' + path, init)
+}
+
+export async function jsonRequest<T>(url: string, init?: RequestInit) {
+  const response = await fetch(url, {
+    credentials: 'omit',
+    signal: AbortSignal.timeout(20000),
+    ...init,
+  }).catch(() => {
+    throw new Error('未能连上圣诞树，请检查网络再试。')
+  })
   const data = await response.json().catch(() => {
     throw new Error('圣诞树暂时没有回应，请稍后重试。')
   })
+  if (response.status === 428 && data.challenge) throw new WorkRequired(data.challenge)
   if (!response.ok) throw new Error(data.error || '操作没有成功，请稍后再试。')
   return data as T
+}
+
+class WorkRequired extends Error {
+  constructor(readonly challenge: Challenge) {
+    super('请稍后再试。')
+  }
+}
+
+async function solve(challenge: Challenge) {
+  const worker = new Worker(new URL('./stamp.worker.ts', import.meta.url), { type: 'module' })
+  let timer: number | undefined
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      timer = window.setTimeout(() => resolve(''), 10000)
+      worker.onmessage = ({ data }) => resolve(data)
+      worker.onerror = () => reject(new Error('无法完成发布验证，请稍后重试。'))
+      worker.postMessage(challenge)
+    })
+  } finally {
+    clearTimeout(timer)
+    worker.terminate()
+  }
+}
+
+export async function postWish(body: FormData) {
+  // Avoid uploading an entire photograph twice when proof is needed.
+  let { challenge } = await jsonRequest<{ challenge?: Challenge }>(root + '/post-check')
+  for (let attempt = 0; ; attempt++) {
+    const proof = challenge ? await solve(challenge) : ''
+    try {
+      return await api<Wish>('', { method: 'POST', body, headers: proof ? { 'X-Tree-Work': proof } : {} })
+    } catch (e) {
+      if (!(e instanceof WorkRequired) || attempt >= 2) throw e
+      challenge = e.challenge
+    }
+  }
 }
 
 export async function list(filter: Filter = 'all', before?: number): Promise<Page> {
@@ -27,7 +79,8 @@ export async function loadBranches(signal: AbortSignal, progress: (loaded: numbe
   const pages: Branches[] = []
   let before = Number.MAX_SAFE_INTEGER
   while (true) {
-    const response = await fetch('/api/branches?before=' + before, {
+    const response = await fetch(root + '/branches?before=' + before, {
+      credentials: 'omit',
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     })
     if (!response.ok) throw new Error('未能读取挂饰。')
@@ -64,7 +117,7 @@ export function listen(refresh: () => void, update: (change: Change) => void) {
     clearTimeout(timer)
     let ws: WebSocket
     try {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`)
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${root}/live`)
     } catch {
       retry()
       return
@@ -76,6 +129,10 @@ export function listen(refresh: () => void, update: (change: Change) => void) {
       refresh()
     }
     ws.onmessage = ({ data }) => {
+      if (data === 'admin') {
+        window.dispatchEvent(new Event('admin-changed'))
+        return
+      }
       if (typeof data !== 'string' || !data.startsWith('{')) return refresh()
       const change: Change = JSON.parse(data)
       if (Number.isSafeInteger(change.id) && Number.isInteger(change.code)) update(change)

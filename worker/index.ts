@@ -2,9 +2,15 @@ import { batchSize, designCode, encode, type Change, type Design } from '../src/
 import { DurableObject } from 'cloudflare:workers'
 import { kinds, limits, shows, isShape, type Kind, type Page, type Show, type Wish } from '../src/model'
 
-interface Env {
+import { apiRoot } from '../src/address'
+import { deviceKey, hash, passwords, signedDevice } from './admin'
+import { passwordHash, checkPassword } from './password'
+import { routeTree } from './routes'
+import { reserve, rejected, type Action } from './quota'
+
+export interface Env {
+  ASSETS: Fetcher
   TREE: DurableObjectNamespace<ChristmasTree>
-  TREE_ADMIN_KEY?: string
 }
 
 const pageSize = 48
@@ -83,18 +89,13 @@ async function parsePost(request: Request) {
   return { kind, shape, author, text, gift, photo, thumb }
 }
 
-async function hash(value: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
-  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
-}
-
-type Row = Omit<Wish, 'mine'> & { mine: number }
-const columns = `id, kind, author, text, gift, created, owner = ? AS mine,
-  COALESCE((SELECT shape FROM pendants WHERE pendants.id = wishes.id), 'classic') AS shape`
-const asWish = (row: Row): Wish => ({ ...row, mine: Boolean(row.mine) })
+const columns = 'id, kind, author, text, gift, created, shape'
 
 export class ChristmasTree extends DurableObject<Env> {
   private sql = this.ctx.storage.sql
+  private get treeId() {
+    return this.ctx.id.equals(this.env.TREE.idFromName('public')) ? '' : this.ctx.id.toString()
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -102,39 +103,35 @@ export class ChristmasTree extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS wishes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL,
-        gift TEXT, created INTEGER NOT NULL, owner TEXT NOT NULL
+        gift TEXT, created INTEGER NOT NULL, shape TEXT NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS by_owner ON wishes(owner, id);
       CREATE INDEX IF NOT EXISTS by_kind ON wishes(kind, id);
       CREATE TABLE IF NOT EXISTS images (
         id INTEGER PRIMARY KEY REFERENCES wishes(id) ON DELETE CASCADE,
         photo BLOB NOT NULL, thumb BLOB NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS pendants (
-        id INTEGER PRIMARY KEY REFERENCES wishes(id) ON DELETE CASCADE, shape TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS rate (client TEXT PRIMARY KEY, minute INTEGER, n INTEGER);
+      CREATE TABLE IF NOT EXISTS tree_settings (id INTEGER PRIMARY KEY CHECK (id=1), name TEXT NOT NULL, digest TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS admin_devices (device TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS quota (token TEXT PRIMARY KEY,client TEXT NOT NULL,expires INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS by_client ON quota(client,expires);
+      CREATE INDEX IF NOT EXISTS by_expiry ON quota(expires);
     `)
   }
 
-  private list(url: URL, owner: string) {
+  private list(url: URL) {
     const before = Number(url.searchParams.get('before') || Number.MAX_SAFE_INTEGER)
     const filter = url.searchParams.get('filter') || 'all'
     if (!Number.isSafeInteger(before) || before <= 0) return error('页码有误。', 400)
     let condition = ''
     const params: string[] = []
-    if (filter === 'mine') {
-      condition = 'AND owner = ?'
-      params.push(owner)
-    } else if (Object.hasOwn(kinds, filter)) {
+    if (Object.hasOwn(kinds, filter)) {
       condition = 'AND kind = ?'
       params.push(filter)
     } else if (filter !== 'all') return error('分类有误。', 400)
 
     const rows = this.sql
-      .exec<Row>(
+      .exec<Pick<Wish, keyof Wish>>(
         `SELECT ${columns} FROM wishes WHERE id < ? ${condition} ORDER BY id DESC LIMIT ?`,
-        owner,
         before,
         ...params,
         pageSize + 1,
@@ -144,7 +141,10 @@ export class ChristmasTree extends DurableObject<Env> {
       .exec<{ total: number }>(`SELECT COUNT(*) AS total FROM wishes WHERE 1=1 ${condition}`, ...params)
       .one()
     return json({
-      items: rows.slice(0, pageSize).map(asWish),
+      name: this.treeId
+        ? this.sql.exec<{ name: string }>('SELECT name FROM tree_settings').one().name
+        : undefined,
+      items: rows.slice(0, pageSize),
       more: rows.length > pageSize,
       total,
     } satisfies Page)
@@ -154,18 +154,16 @@ export class ChristmasTree extends DurableObject<Env> {
     const before = Number(url.searchParams.get('before') || Number.MAX_SAFE_INTEGER)
     if (!Number.isSafeInteger(before) || before <= 0) return error('页码有误。', 400)
     const rows = this.sql.exec<Design & { id: number }>(
-      `SELECT w.id, w.kind, w.gift, COALESCE(p.shape, 'classic') AS shape
-         FROM wishes w LEFT JOIN pendants p ON p.id = w.id
-         WHERE w.id < ? ORDER BY w.id DESC LIMIT ?`,
+      `SELECT id,kind,gift,shape FROM wishes WHERE id < ? ORDER BY id DESC LIMIT ?`,
       before,
       batchSize,
     )
     return json(encode(rows))
   }
 
-  private notify(change: Change) {
-    // Only public placement information is broadcast. Ownership stays per viewer.
-    const data = JSON.stringify(change)
+  private notify(change: Change | 'admin') {
+    // Only placement information is broadcast to this tree.
+    const data = typeof change === 'string' ? change : JSON.stringify(change)
     for (const socket of this.ctx.getWebSockets()) {
       try {
         socket.send(data)
@@ -186,68 +184,157 @@ export class ChristmasTree extends DurableObject<Env> {
     else socket.close(code, reason)
   }
 
-  private async create(request: Request, token: string, owner: string) {
-    const minute = Math.floor(Date.now() / 60000)
-    const source = request.headers.get('CF-Connecting-IP') || 'local'
-    const client = await hash(minute + ':' + source)
-    this.sql.exec('DELETE FROM rate WHERE minute < ?', minute)
-    const { n } = this.sql
-      .exec<{ n: number }>(
-        `INSERT INTO rate VALUES (?, ?, 1)
-      ON CONFLICT(client) DO UPDATE SET n=n+1 RETURNING n`,
-        client,
-        minute,
-      )
-      .one()
-    if (n > 12) return error('挂得太快啦，请稍等一分钟。', 429)
+  // Store posting limits in a single object so changing the URL cannot
+  // reset a network's budget. Only a hash of the IP is used as a key.
+  posting(client: string, tree: string, proof: string, preview: boolean) {
+    return reserve(this.sql, 'wish', client, tree, proof, preview, crypto.randomUUID())
+  }
 
+  private async limit(
+    request: Request,
+    action: Action,
+    token: string = crypto.randomUUID(),
+    preview = false,
+  ) {
+    const source = request.headers.get('CF-Connecting-IP') || 'local'
+    const client = await hash(action + ':' + source)
+    if (action === 'wish') {
+      const bucket = this.treeId ? this.env.TREE.getByName('public') : this
+      return rejected(
+        await bucket.posting(client, this.treeId, request.headers.get('X-Tree-Work') || '', preview),
+        preview,
+      )
+    }
+    return rejected(await reserve(this.sql, action, client, this.treeId, '', false, token))
+  }
+
+  // Only the Worker binding can call this RPC. Neither the public tree nor
+  // an already initialized tree can be claimed by knowing its address.
+  async initialize(device: string, password: string, name: string) {
+    if (!this.treeId) throw new Error('Reserved tree')
+    const digest = await passwordHash(password)
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('INSERT INTO tree_settings(id,name,digest) VALUES(1,?,?)', name, digest)
+      if (device) this.sql.exec('INSERT INTO admin_devices VALUES(?)', device)
+    })
+  }
+
+  private async claim(request: Request) {
+    if (request.method !== 'POST') return error('请求方式有误。', 405)
+    const device = await deviceKey(request)
+    if (!device && request.headers.has('X-Tree-Device')) return error('无法注册此浏览器。', 400)
+    const credentials = await passwords(request)
+    if (!credentials) return error('请设置管理员密码。', 400)
+    if (credentials.name.length > limits.name || /[\u0000-\u001f]/.test(credentials.name))
+      return error('请检查树名的内容和长度。', 400)
+    const id = this.env.TREE.newUniqueId()
+    const token = crypto.randomUUID()
+    const denial = await this.limit(request, 'claim', token)
+    if (denial) return denial
+    try {
+      await this.env.TREE.get(id).initialize(device, credentials.password, credentials.name)
+    } catch (error) {
+      this.sql.exec('DELETE FROM quota WHERE token=?', token)
+      throw error
+    }
+    return json({ id: id.toString() }, 201)
+  }
+
+  private async authenticated(request: Request) {
+    if (!this.treeId) return ''
+    const device = await signedDevice(request)
+    if (!device) return ''
+    return this.sql.exec('SELECT 1 FROM admin_devices WHERE device=?', device).toArray().length ? device : ''
+  }
+
+  private async admin(request: Request) {
+    const method = request.method
+    if (method === 'GET' || method === 'DELETE') {
+      const device = await this.authenticated(request)
+      if (method === 'DELETE') {
+        if (!device) return error('此浏览器已退出管理。', 403)
+        this.sql.exec('DELETE FROM admin_devices WHERE device=?', device)
+        return json({ admin: false })
+      }
+      return json({ admin: !!device })
+    }
+    if (method !== 'POST' && method !== 'PUT') return error('请求方式有误。', 405)
+    const denial = await this.limit(request, 'login')
+    if (denial) return denial
+    const device = await deviceKey(request)
+    if (!device) return error('无法注册此浏览器。', 400)
+    const values = await passwords(request)
+    if (!values) return error('请输入管理员密码。', 400)
+    const next = method === 'PUT' ? values.next : undefined
+    if (method === 'PUT' && !next) return error('请输入新密码。', 400)
+    const stored = () => this.sql.exec<{ digest: string }>('SELECT digest FROM tree_settings').one().digest
+    const digest = stored()
+    if (!(await checkPassword(values.password, digest))) return error('管理员密码不正确。', 403)
+    const replacement = next && (await passwordHash(next))
+    // A concurrent password change must invalidate pending sign-ins too.
+    if (digest !== stored()) return error('密码已更改，请重新登录。', 403)
+    this.ctx.storage.transactionSync(() => {
+      if (replacement) {
+        this.sql.exec('UPDATE tree_settings SET digest=?', replacement)
+        this.sql.exec('DELETE FROM admin_devices')
+      }
+      this.sql.exec('INSERT OR IGNORE INTO admin_devices VALUES(?)', device)
+    })
+    if (next) this.notify('admin')
+    return json({ admin: true })
+  }
+
+  private async create(request: Request) {
     const { kind, shape, author, text, gift, photo, thumb } = await parsePost(request)
+    const denial = await this.limit(request, 'wish')
+    if (denial) return denial
     const created = Date.now()
     const id = this.ctx.storage.transactionSync(() => {
       const row = this.sql
         .exec<{ id: number }>(
           `
-        INSERT INTO wishes (kind, author, text, gift, created, owner)
+        INSERT INTO wishes (kind, author, text, gift, created, shape)
         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
           kind,
           author,
           text,
           gift,
           created,
-          owner,
+          shape,
         )
         .one()
-      if (shape !== 'classic') this.sql.exec('INSERT INTO pendants (id, shape) VALUES (?, ?)', row.id, shape)
       if (photo && thumb) this.sql.exec('INSERT INTO images VALUES (?, ?, ?)', row.id, photo, thumb)
       return row.id
     })
-    const response = json({ id, kind, shape, author, text, gift, created, mine: true } satisfies Wish, 201)
-    const secure = request.url.startsWith('https:') ? '; Secure' : ''
-    response.headers.set(
-      'Set-Cookie',
-      `tree_owner=${token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}`,
-    )
+    const response = json({ id, kind, shape, author, text, gift, created } satisfies Wish, 201)
     this.notify({ id, code: designCode({ kind, shape, gift }) })
     return response
   }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
+    if (this.treeId) {
+      if (!this.sql.exec('SELECT id FROM tree_settings').toArray().length)
+        return error('没有找到这棵树。', 404)
+      url.pathname = '/api' + url.pathname.slice(apiRoot(this.treeId).length)
+    }
+    if (url.pathname === '/api/trees' && !this.treeId) return this.claim(request)
+    if (url.pathname === '/api/admin' && this.treeId) return this.admin(request)
     if (url.pathname === '/api/live' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
       const [client, server] = Object.values(new WebSocketPair())
       this.ctx.acceptWebSocket(server)
       return new Response(null, { status: 101, webSocket: client })
     }
 
+    if (url.pathname === '/api/post-check' && request.method === 'GET') {
+      return (await this.limit(request, 'wish', undefined, true)) ?? json({})
+    }
     if (url.pathname === '/api/branches' && request.method === 'GET') return this.branches(url)
-    const cookie = request.headers.get('Cookie') || ''
-    const token = /(?:^|;\s*)tree_owner=([\da-f-]{36})(?:;|$)/.exec(cookie)?.[1] || crypto.randomUUID()
-    const owner = await hash(token)
     if (url.pathname === '/api/wishes') {
-      if (request.method === 'GET') return this.list(url, owner)
+      if (request.method === 'GET') return this.list(url)
       if (request.method === 'POST') {
         try {
-          return await this.create(request, token, owner)
+          return await this.create(request)
         } catch (err) {
           if (err instanceof Invalid) return error(err.message, 400)
           throw err
@@ -273,15 +360,15 @@ export class ChristmasTree extends DurableObject<Env> {
         },
       })
     }
-    const [row] = this.sql.exec<Row>(`SELECT ${columns} FROM wishes WHERE id = ?`, owner, id).toArray()
+    const [row] = this.sql
+      .exec<Pick<Wish, keyof Wish>>(`SELECT ${columns} FROM wishes WHERE id = ?`, id)
+      .toArray()
     if (!row) return missing()
-    if (request.method === 'GET') return json(asWish(row))
+    if (request.method === 'GET') return json(row)
     if (request.method === 'DELETE' && !match[2]) {
-      const admin = this.env.TREE_ADMIN_KEY
-      if (!row.mine && !(admin && request.headers.get('Authorization') === 'Bearer ' + admin)) {
-        return error('只能摘下自己挂的心愿。', 403)
-      }
-      this.sql.exec('DELETE FROM wishes WHERE id = ?', id)
+      if (!this.treeId) return error('公共树上的心愿不能摘下。', 403)
+      if (!(await this.authenticated(request))) return error('只有这棵树的管理员才能摘下心愿。', 403)
+      if (!this.sql.exec('DELETE FROM wishes WHERE id = ?', id).rowsWritten) return missing()
       this.notify({ id, code: -1 })
       return json({ ok: true })
     }
@@ -293,10 +380,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const origin = request.headers.get('Origin')
-    if (origin && url.origin !== origin) return error('请在圣诞树页面中操作。', 403)
-    if (!url.pathname.startsWith('/api/')) return missing()
+    if (url.pathname.startsWith('/api/') && origin && url.origin !== origin)
+      return error('请在圣诞树页面中操作。', 403)
     try {
-      return await env.TREE.getByName('village').fetch(request)
+      return await routeTree(request, env, url)
     } catch (err) {
       console.error('Tree request failed', err)
       return error('圣诞树暂时无法连接，请稍后再试。', 503)

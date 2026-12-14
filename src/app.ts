@@ -82,6 +82,11 @@ export function mount(view: TreeView) {
     try {
       let page = await list()
       if (signal.aborted) return
+      if (page.name) {
+        $('h1').textContent = page.name
+        $('h1').title = page.name
+        document.title = page.name + ' · The Wishing Tree'
+      }
       count(page.total)
       if (!dense && !items.length && page.more) view.place(page.items, open)
       if (page.total > detailBudget) {

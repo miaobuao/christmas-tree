@@ -19,10 +19,16 @@ dialog[open] {
   animation: appear 0.36s cubic-bezier(0.28, 0.86, 0.3, 1);
 }
 dialog::backdrop {
-  background: #0208138a;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: radial-gradient(ellipse at center, #04162f33, #02081a88);
   animation: fade 0.35s;
+}
+/* Keep the live WebGL scene behind the form in the same composited layer.
+   Readers fade their own veil in sync with the ornament's flight. */
+#stage {
+  transition: filter 0.32s ease;
+}
+body:has(#sheet[open]:not(.reader, .unwrapped)) :is(#stage, header, footer) {
+  filter: blur(clamp(6px, 1vw, 10px)) saturate(1.13);
 }
 @keyframes fade {
   from {
@@ -649,4 +655,96 @@ dialog.unwrapped {
   .unwrapped #content {
     max-height: 58dvh;
   }
+}
+.account p {
+  font: 14px/1.75 var(--ui);
+  text-align: left;
+  color: #d1deee;
+  margin: 16px 0 19px;
+}
+.account .secondary {
+  border: 1px solid var(--line);
+}
+.address-card {
+  margin-top: 17px;
+  text-align: left;
+}
+.address-card label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font: 500 16px var(--song);
+}
+.address-card > div {
+  display: flex;
+  align-items: center;
+  background: #03112685;
+  border: 1px solid #b5d1ed45;
+  border-radius: 13px;
+}
+.address-card input {
+  padding: 9px 0 9px 12px;
+  font:
+    14px/1.6 ui-monospace,
+    monospace;
+  color: #d5e5fa;
+  border: none;
+  background: none;
+}
+.address-card > div:focus-within {
+  border-color: var(--gold);
+}
+.address-card button {
+  width: 44px;
+  flex: none;
+  color: var(--gold);
+}
+.address-card p {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.account .feedback {
+  font-size: 13px;
+  color: var(--gold);
+}
+@media (max-width: 460px) {
+  .account #content {
+    padding: 26px 18px 20px;
+  }
+  .account .primary {
+    font-size: 15px;
+    letter-spacing: 0.07em;
+  }
+}
+
+.control-field {
+  position: relative;
+}
+.control-field input {
+  padding-right: 51px;
+}
+.control-field button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  color: #cad8ee;
+  border-radius: 12px;
+}
+.tree-name button,
+.control-field button:hover {
+  color: var(--gold);
+}
+.control-field button svg {
+  width: 21px;
+  height: 21px;
+}
+.control-field input::-ms-reveal {
+  display: none;
+}
+.sharing h2 {
+  overflow-wrap: anywhere;
+}
+.control-field + .control-field {
+  margin-top: 12px;
 }

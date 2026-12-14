@@ -164,7 +164,7 @@ function start() {
     for (const g of lights) g.material.uniforms.clock.value = clock
     lens.render(scene)
     if (!$('#welcome').hidden) $('#welcome').hidden = true
-    if ((active || !reduced.matches) && !document.querySelector('dialog.reader[open]')) redraw()
+    if (active || !reduced.matches) redraw()
   }
   document.addEventListener('visibilitychange', () => {
     last = 0

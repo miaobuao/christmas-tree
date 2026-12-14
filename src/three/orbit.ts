@@ -13,6 +13,7 @@ export function orbit(
 ) {
   const camera = new PerspectiveCamera(39, 1, 0.1, 180)
   const spin = $('#spin')
+  const sheet = $<HTMLDialogElement>('#sheet')
   const minus = $<HTMLButtonElement>('#minus'),
     plus = $<HTMLButtonElement>('#plus')
   let maxZoom = 5
@@ -116,7 +117,7 @@ export function orbit(
     }
     points.set(e.pointerId, e)
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-    if (auto) rotate(false)
+    if (auto && !(e.target as Element).closest('.pendant')) rotate(false)
   }
   stage.onpointermove = (e) => {
     const prev = points.get(e.pointerId)
@@ -124,6 +125,7 @@ export function orbit(
       if (e.pointerType === 'mouse') scatter(e.clientX, e.clientY, true)
       return
     }
+    if (auto) rotate(false)
     const span = points.size === 2 ? distance() : 0
     points.set(e.pointerId, e)
     if (span > 3) {
@@ -176,10 +178,10 @@ export function orbit(
     else if (e.key === '-') setZoom(zoom / 1.32)
     else if (e.key === 'Home') home()
   })
-  $('#sheet').addEventListener('close', redraw)
+  sheet.addEventListener('close', redraw)
   function update(dt: number) {
-    const rotating = auto && !document.querySelector('dialog[open]')
-    if (rotating) angle += (dt * 0.119) / Math.max(1, scale / 5)
+    const rotating = auto && !(sheet.open && reduced.matches)
+    if (rotating) angle += (dt * (sheet.open ? 0.048 : 0.119)) / Math.max(1, scale / 5)
     const k = reduced.matches || (dragged && points.size > 0) ? 1 : 1 - Math.exp(-dt * 12)
     const damp = (a: number, b: number) => (Math.abs(b - a) < 0.00031 ? b : a + (b - a) * k)
     yaw = damp(yaw, angle)

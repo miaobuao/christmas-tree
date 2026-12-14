@@ -1,5 +1,11 @@
 // A single family of fine-line, 24-unit illustrations.
 const strokes = {
+  eye: '<path d="M2 12c2-4 5.5-7 10-7s8 3 10 7c-2 4-5.5 7-10 7s-8-3-10-7Z"/><circle cx="12" cy="12" r="3.2"/>',
+  eyeOff:
+    '<path d="m3 3 18 18M9 5.5c1-.4 2-.5 3-.5 4.5 0 8 3 10 7a16 16 0 0 1-3 4M15 18.5c-1 .4-2 .5-3 .5-4.5 0-8-3-10-7a16 16 0 0 1 3-4m4 2a3.5 3.5 0 0 0 5 5"/>',
+  dice: '<rect x="3" y="3" width="18" height="18" rx="4" transform="rotate(-10 12 12)"/><path d="M7 8.5h.1M15.5 7h.1M12 12h.1M8.5 17h.1M17 15.5h.1" stroke-width="2.9"/>',
+  tree: '<path d="M12 2l-6 8h3l-5 6h4l-4 3h16l-4-3h4l-5-6h3ZM12 19v3"/>',
+  key: '<circle cx="16" cy="8" r="5"/><path d="M12.5 11.5 3 21h4v-3h3v-3h2l2-2"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/>',
   spin: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/>',
   pause: '<path d="M9 6v12M15 6v12" stroke-width="3"/>',
   share:

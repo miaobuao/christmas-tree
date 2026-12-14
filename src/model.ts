@@ -49,7 +49,7 @@ export function hangingScale(shape: Shape, kind: Kind) {
 
 export type Kind = keyof typeof kinds
 export type Show = keyof typeof shows
-export type Filter = Kind | 'all' | 'mine'
+export type Filter = Kind | 'all'
 
 export interface Wish {
   id: number
@@ -59,13 +59,13 @@ export interface Wish {
   text: string
   gift: Show | null
   created: number
-  mine: boolean
 }
 
 export interface Page {
+  name?: string
   items: Wish[]
   more: boolean
   total: number
 }
 
-export const limits = { author: 20, text: 280, photo: 900 * 1024, thumb: 64 * 1024 }
+export const limits = { name: 24, author: 20, text: 280, photo: 900 * 1024, thumb: 64 * 1024 }

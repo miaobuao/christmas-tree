@@ -36,7 +36,6 @@ test('a photo opens from its branch, returns on Escape and reverses mid-flight',
     text: '春天再见',
     created: Date.now(),
     author: '雪',
-    mine: false,
     gift: null,
   }
   await page.route('**/api/wishes?filter=all', (r) =>
@@ -97,4 +96,42 @@ test('3D lifts a real mesh, restores it and unwraps a second gift on tap', async
   await expect(page.locator('.unwrapped .body')).toContainText('UI test 1')
   await expect(page.locator('[data-lifted],.flight')).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('the scene keeps drawing behind forms, letters and gifts', async ({ page }) => {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const draw = gl.drawArrays
+    gl.drawArrays = function (...args) {
+      if ((this.canvas as HTMLCanvasElement).id === 'winter') {
+        const canvas = this.canvas as HTMLCanvasElement
+        canvas.dataset.drawn = String(performance.now())
+      }
+      draw.apply(this, args)
+    }
+  })
+  await sceneRequests(page)
+  await page.goto('/')
+  await expect(page.locator('.pendant:visible')).toHaveCount(3)
+  const expectDrawing = async () => {
+    const initial = await page.locator('#winter').getAttribute('data-drawn')
+    expect(initial).toBeTruthy()
+    await expect
+      .poll(async () => Number(await page.locator('#winter').getAttribute('data-drawn')) - Number(initial))
+      .toBeGreaterThan(320)
+  }
+  await page.locator('#treeDoor').click()
+  await expect(page.locator('#stage')).toHaveCSS('filter', /blur/)
+  await expectDrawing()
+  if (process.env.TREE_STILLS) await page.screenshot({ path: process.env.TREE_STILLS + '/form.png' })
+  await page.keyboard.press('Escape')
+  for (const id of [1, 3]) {
+    await takeoff(page, id)
+    await expect(page.locator('.reader:not(.flying)')).toBeVisible()
+    await expectDrawing()
+    if (process.env.TREE_STILLS)
+      await page.screenshot({ path: process.env.TREE_STILLS + '/reader' + id + '.png' })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('dialog')).toBeHidden()
+  }
 })

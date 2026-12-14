@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { attachPhoto, submit } from './helpers'
+import { attachPhoto, submit, createTree, loginAs } from './helpers'
 import { batchSize } from '../src/branches'
 
 declare global {
@@ -17,10 +17,11 @@ test('three million stored wishes reach WebGL and a live edit only changes one p
 }, info) => {
   test.setTimeout(300000)
   expect(baseURL).toBe('http://127.0.0.1:8798')
+  const tree = await createTree(request)
   const total = 3_000_000
   const start = Date.now()
   for (let i = 0; i < total; i += 50000) {
-    const seeded = await request.post('/api/seed?count=50000')
+    const seeded = await request.post(tree.api + '/seed?count=50000')
     expect(seeded.status()).toBe(200)
     expect((await seeded.json()).last).toBe(i + 50000)
   }
@@ -34,8 +35,8 @@ test('three million stored wishes reach WebGL and a live edit only changes one p
   const details: string[] = []
   page.on('request', (r) => {
     const url = new URL(r.url())
-    if (url.pathname === '/api/branches') batches++
-    if (url.pathname.startsWith('/api/wishes/')) details.push(url.pathname)
+    if (url.pathname === tree.api + '/branches') batches++
+    if (url.pathname.startsWith(tree.api + '/wishes/')) details.push(url.pathname)
   })
   // Count submissions for the ornament shader only, excluding snow, stars,
   // lights and all postprocessing. Never modify the production renderer.
@@ -69,7 +70,7 @@ test('three million stored wishes reach WebGL and a live edit only changes one p
     }
   })
   const nav = Date.now()
-  await page.goto('/')
+  await page.goto(tree.path)
   await expect(page.locator('#targets')).toHaveAttribute('aria-busy', 'false', { timeout: 120000 })
   const shot = async (name: string) => {
     await page.evaluate(
@@ -92,7 +93,7 @@ test('three million stored wishes reach WebGL and a live edit only changes one p
   const bytes = await page.evaluate(() =>
     performance
       .getEntriesByType('resource')
-      .filter((e) => e.name.includes('/api/branches?'))
+      .filter((e) => e.name.includes('/branches?'))
       .reduce((n, e) => n + (e as PerformanceResourceTiming).decodedBodySize, 0),
   )
   await page.keyboard.press('ArrowRight')
@@ -129,19 +130,26 @@ test('three million stored wishes reach WebGL and a live edit only changes one p
   })
   await page.mouse.click(pin.x, pin.y)
   await expect(page.locator('.reader .body')).toHaveText('心愿 #' + pin.id, { timeout: 15000 })
-  expect(details.at(-1)).toBe('/api/wishes/' + pin.id)
+  expect(details.at(-1)).toBe(tree.api + '/wishes/' + pin.id)
   await page.keyboard.press('Escape')
   await page.locator('#reset').click()
   expect((await shot('reset')).count).toBe(total)
 
-  const extra = await request.post('/api/wishes', {
+  const extra = await request.post(tree.api + '/wishes', {
     multipart: { kind: 'message', shape: 'candy', text: 'QA' },
   })
   expect(extra.status()).toBe(201)
   const { id } = await extra.json()
   await expect(page.locator('#count')).toHaveText(String(total + 1), { timeout: 15000 })
   expect((await shot('added')).count).toBe(total + 1)
-  expect((await request.delete('/api/wishes/' + id)).ok()).toBe(true)
+  expect(id).toBe(total + 1)
+  await loginAs(page, tree.password)
+  await page.locator('#book').click()
+  await page.locator('.entry').first().click()
+  await page.locator('.remove').click()
+  await page.getByText('确认摘下').click()
+  await expect(page.locator('.album')).toBeVisible()
+  await page.locator('.close').click()
   await expect(page.locator('#count')).toHaveText(String(total), { timeout: 15000 })
   expect((await shot('removed')).count).toBe(total)
   expect(batches).toBe(Math.ceil(total / batchSize))

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { submit, attachPhoto, sceneRequests } from './helpers'
+import { submit, attachPhoto, sceneRequests, createTree, loginAs } from './helpers'
 
 function watchScene(page: Page) {
   const issues: string[] = []
@@ -10,7 +10,7 @@ function watchScene(page: Page) {
   page.on('request', (req) => {
     const url = new URL(req.url())
     if (!/^https?:$/.test(url.protocol)) return
-    if (url.pathname.startsWith('/api/wishes/')) return
+    if (url.pathname.includes('/wishes/')) return
     if (
       req.resourceType() === 'image' ||
       url.pathname.startsWith('/art/') ||
@@ -36,7 +36,7 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: process.env.TREE_STILLS + '/' + name + '.png' })
 }
 
-test('two tabs publish in both directions with live ownership, photos and removal', async ({
+test('two tabs publish in both directions with shared admin credentials, photos and removal', async ({
   page,
   context,
 }) => {
@@ -48,7 +48,11 @@ test('two tabs publish in both directions with live ownership, photos and remova
     if (r.headers()['content-type'] === 'image/jpeg' && r.ok()) images.push(new URL(r.url()).pathname)
   })
   await page.setViewportSize({ width: 940, height: 620 })
-  await Promise.all([page.goto('/'), peer.goto('/')])
+  const tree = await createTree(page.request)
+  await page.goto(tree.path)
+  await loginAs(page, tree.password)
+  await peer.goto(tree.path)
+  await expect(peer.locator('#admin')).toHaveAttribute('aria-pressed', 'true')
   await ready(page)
   await expect(peer.locator('#count')).toHaveText('0')
   await page.getByText('写留言', { exact: true }).click()
@@ -56,7 +60,7 @@ test('two tabs publish in both directions with live ownership, photos and remova
   await page.getByRole('radio', { name: '琉璃球' }).check()
   const id = await submit(page, '映雪', '从另一面看见你')
   await expect(page.locator('.pendant')).toHaveAttribute('data-shape', 'ball')
-  expect((await (await page.request.get('/api/wishes/' + id)).json()).shape).toBe('ball')
+  expect((await (await page.request.get(tree.api + '/wishes/' + id)).json()).shape).toBe('ball')
   const peerNote = peer.locator(`.pendant[data-id="${id}"]`)
   await expect(peerNote).toBeVisible()
   await expect(peerNote).toHaveAttribute('data-shape', 'ball')
@@ -91,24 +95,23 @@ test('two tabs publish in both directions with live ownership, photos and remova
   const pendant = page.locator(`.pendant[data-id="${photo}"]`)
   await expect(pendant).toBeVisible()
   await expect(pendant).toHaveAccessibleDescription(caption.replace('\n', ' '))
-  await expect.poll(() => images).toContain(`/api/wishes/${photo}/thumb`)
+  await expect.poll(() => images).toContain(`${tree.api}/wishes/${photo}/thumb`)
   await pendant.click()
   await expect(page.locator('.portrait canvas')).toBeVisible()
   await expect(page.locator('.reader .body')).toHaveJSProperty('textContent', caption)
   await expect(page.locator('.reader .body b,.reader img')).toHaveCount(0)
-  await expect.poll(() => images).toContain(`/api/wishes/${photo}/photo`)
+  await expect.poll(() => images).toContain(`${tree.api}/wishes/${photo}/photo`)
   await page.locator('.portrait').click()
   await expect(page.locator('.expanded .portrait canvas')).toBeVisible()
   await page.locator('.send').click()
   const link = await page.getByLabel('分享链接').inputValue()
-  expect(link).toBe(new URL('/?wish=' + photo, page.url()).href)
+  expect(link).toBe(new URL(tree.path + '?wish=' + photo, page.url()).href)
   await expect(page.locator('.postcard')).toHaveAttribute('src', /^data:image\/jpeg/)
   await page.goto(link)
   await expect(page.locator('.reader .body')).toHaveJSProperty('textContent', caption)
   await expect(page.locator('.portrait canvas')).toBeVisible()
   await page.locator('.close').click()
   await page.locator('#book').click()
-  await page.getByRole('button', { name: '我的', exact: true }).click()
   await page.locator('.entry').filter({ hasText: '飘雪的时候' }).click()
   await page.locator('.remove').click()
   await page.getByText('确认摘下').click()
@@ -120,7 +123,7 @@ test('two tabs publish in both directions with live ownership, photos and remova
   expect(issues).toEqual([])
 })
 
-test('only the root 3D tree exists, it starts empty and procedural gifts and the book use no art files', async ({
+test('the public 3D tree starts empty and procedural gifts and the book use no art files', async ({
   page,
 }) => {
   test.setTimeout(60000)
@@ -247,7 +250,6 @@ test('a delayed full photo replaces an already rendered smaller thumbnail in 3D'
     shape: 'classic',
     author: '冬天',
     created: Date.now(),
-    mine: false,
     gift: null,
   }
   await page.route('**/api/wishes?filter=all', (r) =>
@@ -305,7 +307,6 @@ test('a letter keeps its ink at a grazing angle and turns pages on the same WebG
     shape: 'classic',
     author: '小雪',
     created: Date.now(),
-    mine: false,
     gift: null,
   }
   await page.route('**/api/wishes?filter=all', (r) =>
@@ -400,7 +401,6 @@ test('the tree leaves room for 24 clickable wishes and the other 24 can be found
     author: '冬天',
     text: '初雪',
     gift: null,
-    mine: false,
     created: Date.now(),
   }))
   await page.route('**/api/wishes?filter=all', (r) => r.fulfill({ json: { items, total: 48, more: false } }))

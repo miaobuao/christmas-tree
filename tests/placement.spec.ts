@@ -31,7 +31,6 @@ test('the tree loads every page and keeps its original branches across insertion
     created: Date.now(),
     author: 'QA',
     text: String(i + 1),
-    mine: false,
     gift: null,
   })).reverse()
   let rows = data.slice(1)

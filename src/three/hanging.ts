@@ -130,7 +130,7 @@ function ornament(
       photo!.add(caption)
     }
     if (!mount && wish.text) printCaption(wish.text)
-    if (!mount && !('mine' in wish)) {
+    if (!mount && !('created' in wish)) {
       // Dense pages omit messages. Wait until a print stays in view before
       // loading its inscription to avoid fetching every photo while panning.
       captionTimer = window.setTimeout(async () => {
@@ -262,7 +262,7 @@ export function hanging(
           }
         }
         try {
-          const data = 'mine' in picked.wish ? picked.wish : await api<Wish>('/' + picked.wish.id)
+          const data = 'created' in picked.wish ? picked.wish : await api<Wish>('/' + picked.wish.id)
           if (ticket === tap && picked.button.isConnected && !document.querySelector('dialog[open]'))
             open(data, picked.button)
         } catch (err) {

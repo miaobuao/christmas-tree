@@ -1,4 +1,6 @@
-import { api, list, preparePhoto } from './api'
+import { api, list, postWish, preparePhoto, tree, treeURL } from './api'
+import { isAdmin, removeWish } from './device'
+import { treeMenu } from './tree-menu'
 import { $, toast, reduced } from './dom'
 import { icon } from './icons'
 import { takeFlight, type LiveObject } from './flight'
@@ -25,7 +27,7 @@ const details = {
   photo: { title: '挂一张照片', placeholder: '写在相纸上的留言（选填）', submit: '挂上照片' },
   gift: { title: '送一份圣诞礼物', placeholder: '写一张礼物卡，拆开后才能看到（选填）', submit: '挂上礼物' },
 }
-const filters = { all: '全部', ...kinds, mine: '我的' }
+const filters = { all: '全部', ...kinds }
 const explanation = (err: unknown) => (err instanceof Error ? err.message : '操作失败，请稍后再试。')
 const dateLabel = (wish: Wish) =>
   new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(wish.created)
@@ -102,6 +104,19 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
     return generation
   }
 
+  async function run(task: () => Promise<void>) {
+    if (busy) return
+    busy = content.inert = true
+    try {
+      await task()
+    } catch (err) {
+      $('.error', content).textContent = explanation(err)
+    } finally {
+      busy = content.inert = false
+    }
+  }
+  const ready = treeMenu({ screen, heading, run })
+
   function compose(kind: Kind) {
     const spec = details[kind]
     const pickLabel = kind === 'message' ? '添加照片' : '选择照片'
@@ -148,7 +163,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
         </div>
         <label class="signature">署名<input name="author" autocomplete="nickname" maxlength="${limits.author}" placeholder="匿名的朋友（选填）"></label>
         <div class="error" role="alert"></div>
-        <p class="privacy">挂上后，所有来访者都能看到这份心愿。</p>
+        <p class="privacy">${tree ? '持有链接的人都能看到，只有管理员能摘下。' : '公共树上的心愿对所有人可见，挂上后无法摘下。'}</p>
         <button type="submit" class="primary">${icon(kind === 'message' ? 'feather' : kind)}${spec.submit}</button>
       </form>`,
     )
@@ -292,7 +307,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       form.inert = true
       submit.textContent = '正在挂上枝头…'
       try {
-        const latest = await api<Wish>('', { method: 'POST', body: data })
+        const latest = await postWish(data)
         dialog.close()
         chime(true)
         void refresh(latest)
@@ -309,21 +324,26 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
   }
 
   function share(wish?: Wish, back?: () => void) {
-    const url = new URL(location.origin)
+    const url = treeURL()
     if (wish) url.searchParams.set('wish', String(wish.id))
-    const title = wish ? '有一份圣诞心愿等你打开' : '一起来挂满这棵圣诞树'
+    const title = wish
+      ? '有一份圣诞心愿等你打开'
+      : tree
+        ? '一起来布置「' + $('h1').textContent + '」'
+        : '一起来挂满这棵圣诞树'
     const link = url.toString()
     screen(
       'sharing',
       `${heading(wish ? '分享这份心愿' : '分享圣诞树')}
       <img class="postcard" src="${visuals.postcard()}" alt="圣诞树与雪夜小镇">
-      <p>${title}</p>
+      <p>${tree ? '有链接的人可以查看整棵树，也能挂上心愿。' : title}</p>
       <input readonly aria-label="分享链接">
       <div role="status" class="feedback"></div>
       <button class="primary">${icon('copy')}复制链接</button>
       <button class="native secondary" hidden>${icon('share')}更多分享方式</button>`,
       back,
     )
+    if (!wish && tree) $('#heading', content).textContent = $('h1').textContent
     const input = $<HTMLInputElement>('input', content)
     const feedback = $('.feedback', content)
     input.value = link
@@ -432,7 +452,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       ${gift ? `<button class="${closed ? 'primary' : 'replay secondary'}">${icon(closed ? 'gift' : gift)}${closed ? '拆开礼物' : '再看一次'}</button>` : ''}
       <div class="tools">
         <button class="send">${icon('share')}分享心愿</button>
-        ${wish.mine ? '<button class="remove">摘下心愿</button>' : ''}
+        ${tree ? `<button class="remove" ${isAdmin() ? '' : 'hidden'}>摘下心愿</button>` : ''}
       </div>
       <div class="error" role="alert"></div>`,
       back,
@@ -476,7 +496,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
       flight = undefined
       share(wish, again)
     }
-    if (wish.mine) {
+    if (tree) {
       $('.remove', content).onclick = () => {
         screen(
           'delete',
@@ -486,21 +506,14 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
           <button class="primary">确认摘下</button><button class="secondary">保留心愿</button>`,
         )
         $('.secondary', content).onclick = again
-        $('.primary', content).onclick = async () => {
-          if (busy) return
-          busy = content.inert = true
-          try {
-            await api('/' + id, { method: 'DELETE' })
+        $('.primary', content).onclick = () =>
+          run(async () => {
+            await removeWish(id)
             void refresh(id)
             if (fromBook) book(filter)
             else dialog.close()
             toast('已摘下这份心愿')
-          } catch (err) {
-            $('.error', content).textContent = explanation(err)
-          } finally {
-            busy = content.inert = false
-          }
-        }
+          })
       }
     }
   }
@@ -509,7 +522,7 @@ export function sheets({ refresh, play, chime, images: visuals }: Actions) {
     const id = Number(new URLSearchParams(location.search).get('wish'))
     if (id <= 0 || !Number.isSafeInteger(id)) return
     try {
-      const item = await api<Wish>('/' + id)
+      const [item] = await Promise.all([api<Wish>('/' + id), ready])
       if (!generation) read(item)
     } catch (err) {
       toast(explanation(err))

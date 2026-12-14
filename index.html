@@ -2,6 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#041229" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta
@@ -42,7 +43,20 @@
           <span>THE WISHING TREE</span>
         </div>
       </div>
+      <div class="trees">
+        <button class="glass" id="treeDoor" hidden></button>
+        <button class="glass" id="lastTree" hidden>回到我的树</button>
+      </div>
       <nav aria-label="场景控制">
+        <button
+          class="glass round"
+          id="admin"
+          data-icon="key"
+          aria-label="管理员登录"
+          title="管理员登录"
+          aria-pressed="false"
+          hidden
+        ></button>
         <button
           class="glass round"
           id="music"

@@ -1,11 +1,9 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 export async function submit(page: Page, author: string, text: string) {
   await page.getByLabel('祝福内容').fill(text)
   await page.getByPlaceholder('匿名的朋友（选填）').fill(author)
-  const result = page.waitForResponse(
-    (r) => r.url().endsWith('/api/wishes') && r.request().method() === 'POST',
-  )
+  const result = page.waitForResponse((r) => r.url().endsWith('/wishes') && r.request().method() === 'POST')
   await page.locator('form .primary').click()
   const response = await result
   expect(response.status(), await response.text()).toBe(201)
@@ -40,10 +38,27 @@ export async function sceneRequests(page: Page) {
     text: 'UI test ' + index,
     gift,
     created: Date.now(),
-    mine: false,
   }))
   await page.route('**/api/wishes?filter=all', (route) =>
     route.fulfill({ json: { items, total: items.length, more: false } }),
   )
   await page.route('**/api/wishes/3', (route) => route.fulfill({ json: items[0] }))
+}
+
+export async function createTree(request: APIRequestContext) {
+  const password = crypto.randomUUID()
+  const claimed = await request.post('/api/trees', {
+    data: { password },
+  })
+  expect(claimed.status()).toBe(201)
+  const { id } = (await claimed.json()) as { id: string }
+  return { id, password, path: '/t/' + id, api: '/api/trees/' + id }
+}
+
+export async function loginAs(page: Page, password: string) {
+  await page.locator('#admin').click()
+  await page.getByLabel('管理员密码').fill(password)
+  await page.getByRole('button', { name: '登录管理' }).click()
+  await expect(page.locator('#admin')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('dialog')).toBeHidden()
 }
