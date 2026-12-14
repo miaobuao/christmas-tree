@@ -1,5 +1,7 @@
 # 圣诞心愿树 · The Wishing Tree
 
+[在线打开经典版](https://christmas.yangqiuyi.com/) · [在线打开 3D 版](https://christmas.yangqiuyi.com/3d/)
+
 和朋友共用一棵圣诞树。把一封手写祝福、一张照片，或一场专属的极光、烟花和流星雨挂在枝头。点击树顶星星也能看流星雨。
 
 同一个 Worker 提供两个前端。两版共用一棵树、同一份照片和心愿簿。新部署的树从 0 条心愿开始，页面只显示用户实际发布的内容。右上角可随时切换版本。
@@ -38,7 +40,7 @@ npm run dev
 
 一个 Worker 同时负责[静态资源](https://developers.cloudflare.com/workers/static-assets/)和后端 API。配置文件 [wrangler.jsonc](wrangler.jsonc) 声明了名为 `TREE` 的 [SQLite 型 Durable Object](https://developers.cloudflare.com/durable-objects/get-started/) 和首次迁移。不需要单独创建 D1、KV 或 R2。
 
-1. 检查配置中的 Worker 名称 `christmas-wishing-tree`。如果账户已有同名项目，请换一个名称，以免更新到已有服务。
+1. 检查配置中的 Worker 名称 `christmas-wishing-tree`。如果账户已有同名项目，请换一个名称，以免更新到已有服务。仓库配置绑定了 `christmas.yangqiuyi.com`。部署自己的树时，请将 `routes` 中的 `pattern` 改为你在 Cloudflare 托管的可用子域名。若只用 `workers.dev`，请移除 `routes` 并将 `workers_dev` 设为 `true`。
 2. 运行 `npm run deploy:check` 检查类型和本地打包。这个命令不发布。
 3. 首次在这台机器部署时，按 [Wrangler 登录说明](https://developers.cloudflare.com/workers/wrangler/commands/general/#login) 运行 `npx wrangler login`。已认证的环境可以直接部署。
 4. 执行 `npm run deploy`。构建步骤自动包含在 Wrangler 配置中。打开命令输出的 HTTPS 地址，分别用普通窗口和隐私窗口验证同步。本地开发时提交的心愿不会随代码上传。

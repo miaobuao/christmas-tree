@@ -3,6 +3,9 @@
   "name": "christmas-wishing-tree",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "christmas.yangqiuyi.com", "custom_domain": true }],
   "build": {
     "command": "npm run build:client",
     "watch_dir": ["src", "index.html", "3d", "public", "vite.config.ts"]
