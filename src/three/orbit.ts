@@ -43,18 +43,21 @@ export function orbit(
   const frameHeight = () => Math.max(innerHeight < 560 ? 12.1 : 11.16, (7.53 * innerHeight) / innerWidth)
   const center = () => 3.76 - Math.max(0, 0.8 - innerWidth / innerHeight) * 1.24
   const vertical = (z: number) => 0.46 + Math.min(3.45, (z - 1) * 2.12)
-  function zoomAt(value: number, x: number, y: number) {
+  function zoomAnchor(x: number, y: number) {
+    // Approximate the depth of the branch under the gesture's starting point.
+    const offset = lift * vertical(zoom)
+    const dx = ((x - innerWidth / 2) / innerHeight) * frameHeight()
+    const dy = (0.5 - y / innerHeight) * frameHeight()
+    const r = Math.max(0.8, radius(center() + offset + dy / zoom) + 0.36)
+    return { zoom, angle, offset, dx, dy, r }
+  }
+  function zoomAt(value: number, start: ReturnType<typeof zoomAnchor>) {
     const old = zoom
     setZoom(value)
     if (old === zoom) return
-    // Move the viewing axis towards the branch under the pinch midpoint.
-    // Approximate its depth using the local radius of the cone.
-    const h = center() + lift * vertical(old)
-    const dy = (0.5 - y / innerHeight) * frameHeight()
-    const r = Math.max(0.8, radius(h + dy / old) + 0.36)
-    const shift = (1 / old - 1 / zoom) * (1 - r / 15.85)
-    angle += (((x - innerWidth / 2) / innerHeight) * frameHeight() * shift) / r
-    lift = zoom === 1 ? 0 : cap((h - center() + dy * shift) / vertical(zoom), -1, 1)
+    const shift = (1 / start.zoom - 1 / zoom) * (1 - start.r / 15.85)
+    angle = start.angle + (start.dx * shift) / start.r
+    lift = zoom === 1 ? 0 : cap((start.offset + start.dy * shift) / vertical(zoom), -1, 1)
   }
   function range(limit: number) {
     if (maxZoom === limit) return
@@ -85,20 +88,46 @@ export function orbit(
   plus.onclick = () => setZoom(zoom * 1.32)
   $('#reset').onclick = home
   setZoom(1)
+  function beginPinch() {
+    // Take over from the visible camera, even during a button zoom.
+    if (auto) rotate(false)
+    angle = yaw
+    lift = pitch
+    setZoom(scale)
+  }
+  function commitGesture() {
+    // The last move and both pointerups can precede the same frame.
+    // Apply direct input without leaving any easing after release.
+    yaw = angle
+    pitch = lift
+    scale = zoom
+    redraw()
+  }
   stage.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault()
-      zoomAt(zoom * Math.exp(-e.deltaY * 0.00158), e.clientX, e.clientY)
+      // Trackpads also send pinches as Ctrl+wheel.
+      if (e.ctrlKey) beginPinch()
+      zoomAt(zoom * Math.exp(-e.deltaY * 0.00158), zoomAnchor(e.clientX, e.clientY))
+      if (e.ctrlKey) commitGesture()
     },
     { passive: false },
   )
   const points = new Map<number, PointerEvent>()
-  let dragged = false,
-    down: PointerEvent
-  const distance = () => {
-    const [a, b] = [...points.values()]
-    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+  let dragged = false
+  let down: PointerEvent | undefined
+  let pinch: { span: number; anchor: ReturnType<typeof zoomAnchor> } | undefined
+  function resetGesture() {
+    pinch = undefined
+    const [a, b] = points.values()
+    down = points.size === 1 ? a : undefined
+    if (points.size !== 2) return
+    dragged = true
+    beginPinch()
+    const span = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    if (span > 3)
+      pinch = { span, anchor: zoomAnchor((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2) }
   }
   // Cancel the browser's fling gesture as well as native panning. A fast
   // swipe can otherwise consume the first tap on a control after the drag.
@@ -111,11 +140,9 @@ export function orbit(
   )
   stage.onpointerdown = (e) => {
     if (e.button !== 0) return
-    if (points.size === 0) {
-      dragged = false
-      down = e
-    }
+    if (!points.size) dragged = false
     points.set(e.pointerId, e)
+    resetGesture()
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
     if (auto && !(e.target as Element).closest('.pendant')) rotate(false)
   }
@@ -126,33 +153,45 @@ export function orbit(
       return
     }
     if (auto) rotate(false)
-    const span = points.size === 2 ? distance() : 0
     points.set(e.pointerId, e)
-    if (span > 3) {
+    if (points.size === 2) {
+      // Pointer moves arrive separately. Never use the intermediate midpoint
+      // as the origin of the next scale step.
+      if (!pinch) return resetGesture()
+      const [a, b] = points.values()
+      const span = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+      zoomAt((pinch.anchor.zoom * span) / pinch.span, pinch.anchor)
+    } else if (points.size === 1) {
+      // After a pinch, measure from the surviving finger's last position.
+      // Keep suppressing clicks while allowing a deliberate drag to resume.
+      let dx = e.clientX - prev.clientX,
+        dy = e.clientY - prev.clientY
+      if (down) {
+        const distance = Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY)
+        const threshold = dragged ? 12 : 5
+        if (distance <= threshold) return
+        if (dragged) {
+          // Only apply travel beyond the dead zone on the first drag sample.
+          dx = (e.clientX - down.clientX) * (1 - threshold / distance)
+          dy = (e.clientY - down.clientY) * (1 - threshold / distance)
+        }
+        down = undefined
+      }
       dragged = true
-      const [a, b] = [...points.values()]
-      zoomAt((zoom * distance()) / span, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
-      return
-    }
-    if (!dragged && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 5) return
-    dragged = true
-    stage.classList.add('dragging')
-    document.body.classList.add('explored')
-    angle -=
-      ((e.clientX - prev.clientX) * 4.85) /
-      (Math.max(innerWidth, 400) * Math.max(Math.sqrt(scale), scale / 2.24))
-    lift = cap(
-      lift + ((e.clientY - prev.clientY) * 2.4) / (innerHeight * Math.max(Math.sqrt(scale), scale / 2.24)),
-      -1,
-      1,
-    )
-    redraw()
+      stage.classList.add('dragging')
+      document.body.classList.add('explored')
+      const sensitivity = Math.max(Math.sqrt(scale), scale / 2.24)
+      angle -= (dx * 4.85) / (Math.max(innerWidth, 400) * sensitivity)
+      lift = cap(lift + (dy * 2.4) / (innerHeight * sensitivity), -1, 1)
+    } else return
+    commitGesture()
   }
   stage.onlostpointercapture =
     stage.onpointerup =
     stage.onpointercancel =
       (e) => {
-        points.delete(e.pointerId)
+        if (!points.delete(e.pointerId)) return
+        resetGesture()
         if (!points.size) stage.classList.remove('dragging')
       }
   stage.addEventListener(
@@ -182,7 +221,7 @@ export function orbit(
   function update(dt: number) {
     const rotating = auto && !(sheet.open && reduced.matches)
     if (rotating) angle += (dt * (sheet.open ? 0.048 : 0.119)) / Math.max(1, scale / 5)
-    const k = reduced.matches || (dragged && points.size > 0) ? 1 : 1 - Math.exp(-dt * 12)
+    const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 12)
     const damp = (a: number, b: number) => (Math.abs(b - a) < 0.00031 ? b : a + (b - a) * k)
     yaw = damp(yaw, angle)
     pitch = damp(pitch, lift)

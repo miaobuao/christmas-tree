@@ -201,6 +201,82 @@ test('the public 3D tree starts empty and procedural gifts and the book use no a
 
 test.describe('touch controls', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+  test('a pinch keeps the branch fixed as either finger lifts and hands off to a deliberate drag', async ({
+    page,
+    context,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await sceneRequests(page)
+    await page.goto('/')
+    await expect(page.locator('#welcome')).toBeHidden()
+    const note = page.locator('.pendant[data-id="1"]')
+    await expect(note).toBeVisible()
+    const original = (await note.boundingBox())!
+    const x = Math.round(original.x + original.width / 2)
+    const y = Math.round(original.y + original.height / 2)
+    const client = await context.newCDPSession(page)
+    const finger = (id: number, dx: number, dy = 0) => ({ id, x: x + dx, y: y + dy })
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      ...touchPoints: ReturnType<typeof finger>[]
+    ) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+    // The hit area follows the camera but ignores the ornament's gentle sway.
+    const track = (frames: number) =>
+      note.evaluate(async (target, n) => {
+        const positions = []
+        for (let i = 0; i < n; i++) {
+          await new Promise(requestAnimationFrame)
+          const box = target.getBoundingClientRect()
+          positions.push({ x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width })
+        }
+        return positions
+      }, frames)
+    const left = finger(1, -80),
+      right = finger(2, 80)
+    await touch('touchStart', finger(1, -30), finger(2, 30))
+    await touch('touchMove', left, right)
+    const [zoomed] = await track(1)
+    expect(zoomed.width).toBeGreaterThan(original.width * 2)
+    expect(Math.hypot(zoomed.x - x, zoomed.y - y)).toBeLessThan(3)
+    await touch('touchEnd', left)
+    await touch('touchMove', finger(2, 84, 3))
+    await touch('touchEnd')
+    for (const frame of await track(8)) expect(frame).toEqual(zoomed)
+
+    // End the pinch without waiting for a rendering opportunity.
+    await touch('touchStart', left, right)
+    await touch('touchMove', finger(1, -70), finger(2, 70))
+    await touch('touchEnd')
+    const [released, ...following] = await track(8)
+    expect(released.width).toBeLessThan(zoomed.width)
+    for (const frame of following) expect(frame).toEqual(released)
+
+    await touch('touchStart', finger(1, -70), finger(2, 70))
+    await touch('touchMove', finger(1, -60), finger(2, 60))
+    const [zoomedOut] = await track(1)
+    expect(zoomedOut.width).toBeLessThan(released.width)
+    await touch('touchEnd', finger(2, 60))
+    await touch('touchMove', finger(1, -65, -4))
+    expect((await track(1))[0]).toEqual(zoomedOut)
+    await touch('touchMove', finger(1, -95, -4))
+    await touch('touchEnd')
+    const [moved, ...rest] = await track(8)
+    expect(Math.abs(moved.x - zoomedOut.x)).toBeGreaterThan(20)
+    for (const frame of rest) expect(frame).toEqual(moved)
+    await expect(page.locator('dialog')).toBeHidden()
+    await page.locator('#winter').dispatchEvent('wheel', {
+      ctrlKey: true,
+      clientX: moved.x,
+      clientY: moved.y,
+      deltaY: -150,
+    })
+    const [trackpad, ...tail] = await track(8)
+    expect(trackpad.width).toBeGreaterThan(moved.width)
+    for (const frame of tail) expect(frame).toEqual(trackpad)
+    await note.tap()
+    await expect(page.locator('.reader .body')).toHaveText('UI test 2')
+  })
+
   test('a drag, a pinch and a tap stay distinct even on the same branch', async ({ page, context }) => {
     test.setTimeout(75000)
     const issues = watchScene(page)
