@@ -1,4 +1,12 @@
-import { Scene, WebGLRenderer } from 'three'
+import {
+  InstancedMesh,
+  LinearSRGBColorSpace,
+  Mesh,
+  MeshBasicMaterial,
+  Points,
+  Scene,
+  WebGLRenderer,
+} from 'three'
 import { detailBudget, mount } from '../app'
 import { $, cap, reduced } from '../dom'
 import { Model } from './geometry'
@@ -15,8 +23,8 @@ import { album } from './album'
 import { orbit } from './orbit'
 import { effects } from './effects'
 import { optics } from './lens'
-
-import { loading, enter, failed } from '../welcome'
+import { AdaptiveQuality, rememberLoss, retryLevel } from './quality'
+import { loading, enter, recovering } from '../welcome'
 
 export async function start() {
   await loading(2)
@@ -27,51 +35,86 @@ export async function start() {
     alpha: true,
     powerPreference: 'high-performance',
   })
+  // Our shaders and photo maps already use display RGB, including when
+  // rendering straight to the canvas without a post-processing pass.
+  renderer.outputColorSpace = LinearSRGBColorSpace
+  const quality = new AdaptiveQuality(retryLevel())
+  let raf = 0,
+    last = 0,
+    clock = 0
+  let suspended = false
+  let resume: (() => void) | undefined
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    suspended = true
+    cancelAnimationFrame(raf)
+    raf = 0
+    rememberLoss(quality.lost())
+    recovering()
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    suspended = false
+    resume?.()
+  })
+
   const scene = new Scene()
   const material = surfaces()
   const heaven = sky()
   scene.add(heaven)
 
-  const make = (populate: (body: Model) => void, surface = material, estimate?: number) => {
-    const model = new Model(estimate)
-    populate(model)
+  function make(model: Model, surface = material) {
     const mesh = model.mesh(surface)
     const glow = glows(model.lights)
     mesh.add(glow)
     scene.add(mesh)
     return { mesh, glow }
   }
-  await loading(3)
   const boughs: Bough[] = []
-  const tree = make((model) => pine(model, boughs), material, 890000)
+  function fir(thin: boolean) {
+    const model = thin ? new Model(370000, 650000) : new Model(760000, 1040000)
+    boughs.length = 0
+    pine(model, boughs, thin)
+    return model
+  }
+  function town(sparse: boolean) {
+    const model = sparse ? new Model(400000, 900000) : new Model(760000, 2150000)
+    landscape(model, sparse)
+    return model
+  }
+  await loading(3)
+  let { thinNeedles } = quality.current
+  const tree = make(fir(thinNeedles))
   await loading(4)
-  const village = make(landscape, material, 1120000)
+  let { sparseForest } = quality.current
+  const village = make(town(sparseForest))
   const props = foreground.map(({ azimuth, build }) => {
     const surface = material.clone()
     surface.transparent = true
-    const part = make(build, surface)
+    const model = new Model()
+    build(model)
+    const part = make(model, surface)
     part.mesh.renderOrder = -1
     return { ...part, azimuth, surface }
   })
-  const tip = make(topper)
+  const star = new Model()
+  topper(star)
+  const tip = make(star)
   tip.mesh.position.y = crown
   const snow = snowfall()
   scene.add(snow)
 
   await loading(5)
-  let raf = 0,
-    clock = 0,
-    last = 0
-  let quality = 1,
-    samples = 0,
-    duration = 0
-  let suspended = false
   function redraw() {
     if (!raf && !document.hidden && !suspended) raf = requestAnimationFrame(draw)
   }
   const control = orbit($('#stage'), redraw, (x, y, trail) => fx.scatter(x, y, trail))
   const { camera } = control
-  const lens = optics(renderer, camera)
+  // The two dense, rigid meshes can share a depth cache. All light sprites
+  // and user content stay in the live scene, even at the lowest setting.
+  const landscapeLayer = new Scene()
+  landscapeLayer.add(tree.mesh, village.mesh)
+  scene.add(landscapeLayer, tree.glow, village.glow)
+  const lens = optics(renderer, camera, scene, landscapeLayer)
   const setClock = towerClock(scene, material)
   const daylight = atmosphere(
     renderer,
@@ -82,8 +125,8 @@ export async function start() {
   const fx = effects(camera, redraw)
   scene.add(fx.points)
   const lights = [tree.glow, village.glow, ...props.map((p) => p.glow), tip.glow, snow, fx.points]
-  const pictures = album(renderer, () => lens.render(scene))
-  const ornaments = hanging(scene, material, redraw, camera, boughs)
+  const pictures = album(renderer, () => lens.render())
+  const ornaments = hanging(scene, material, redraw, camera, boughs, quality)
 
   const distant = canopy(scene, renderer, camera, redraw, ornaments.place)
   function population(count: number) {
@@ -95,17 +138,17 @@ export async function start() {
     // Rebuild the instance buffers, including the formerly hidden print.
     distant.draw()
     ornaments.draw(Math.atan2(camera.position.x, camera.position.z), clock)
-    lens.render(scene)
+    lens.render()
   }
   const app = mount({
     images: {
       ...pictures,
       postcard() {
-        // Re-render the same instant at print resolution, independently of the
-        // on-screen pixel budget. Restore both the camera and optical passes.
+        if (suspended) throw new Error('正在恢复画面')
+        // Keep the print dimensions fixed, but respect the current GPU budget.
         const snapshot = document.createElement('canvas')
         const saved = camera.clone()
-        const edge = (snapshot.height = snapshot.width = 1332)
+        const edge = (snapshot.height = snapshot.width = Math.round(1332 * quality.current.scale))
         try {
           control.printFrame()
           setFrame(edge, edge)
@@ -159,36 +202,57 @@ export async function start() {
   })
   ornaments.star.onclick = () => app.play('meteor')
 
-  function resize() {
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2480000 / (innerWidth * innerHeight))) * quality
-    setFrame(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio))
+  function applyQuality() {
+    if (suspended) return
+    const next = quality.current
+    // Keep the existing meshes, light strings and wish rigs. Only replace
+    // geometry whose detail changed, and retire its old GPU buffers.
+    if (sparseForest !== next.sparseForest) {
+      sparseForest = next.sparseForest
+      village.mesh.geometry.dispose()
+      village.mesh.geometry = town(sparseForest).geometry()
+    }
+    if (thinNeedles !== next.thinNeedles) {
+      thinNeedles = next.thinNeedles
+      tree.mesh.geometry.dispose()
+      tree.mesh.geometry = fir(thinNeedles).geometry()
+    }
+    daylight.reset(next.shadows)
+    snow.geometry.setDrawRange(0, Math.round(next.snow * snow.geometry.attributes.position.count))
+    heaven.material.uniforms.samples.value = next.skySamples
+    canvas.dataset.quality = next.name
+    resize()
+  }
+  function restartTiming() {
+    last = 0
+    quality.reset()
     redraw()
+  }
+  function resize() {
+    if (suspended) return
+    const ratio =
+      Math.min(devicePixelRatio, 2, Math.sqrt(2480000 / (innerWidth * innerHeight))) * quality.current.scale
+    setFrame(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio))
+    restartTiming()
   }
   function setFrame(width: number, height: number) {
     renderer.setSize(width, height, false)
-    lens.resize(canvas.width, canvas.height)
+    lens.resize(canvas.width, canvas.height, quality.current.optics)
     for (const pts of lights) pts.material.uniforms.height.value = canvas.height
   }
   function draw(stamp: number) {
     raf = 0
     if (document.hidden || suspended) return
-    const dt = last ? Math.min((stamp - last) / 1000, 0.35) : 0.016
-    // Ignore warm-up and isolated stalls. On a slow GPU reduce the
-    // size of the drawing buffer, never the CSS size or touch targets.
-    if (!reduced.matches && quality === 1 && ++samples > 6) {
-      duration += dt
-      if (samples === 36) {
-        if (duration > 1.25) {
-          quality = duration > 1.85 ? 0.72 : 0.85
-          resize()
-        } else {
-          duration = 0
-          samples = 6
-        }
-      }
-    }
+    const interval = last ? stamp - last : 0
+    const dt = interval ? Math.min(interval / 1000, 0.35) : 0.016
     last = stamp
-    if (!reduced.matches) clock += dt
+    if (!reduced.matches) {
+      if (quality.frame(interval)) {
+        applyQuality()
+        if (quality.current.name === 'full') rememberLoss(0)
+      }
+      clock += dt
+    }
     const now = new Date()
     const light = daylight.update(now, document.body.classList.contains('showing'), reduced.matches ? 2 : dt)
     setClock(now)
@@ -209,28 +273,29 @@ export async function start() {
     heaven.material.uniforms.clock.value = clock
     heaven.material.uniforms.aurora.value = fx.draw(clock, dt)
     for (const g of lights) g.material.uniforms.clock.value = clock
-    lens.render(scene)
+    lens.render(reduced.matches || active ? undefined : daylight.revision)
     enter()
     if (active || !reduced.matches) redraw()
   }
-  document.addEventListener('visibilitychange', () => {
-    last = 0
-    redraw()
-  })
-  reduced.addEventListener('change', redraw)
+  document.addEventListener('visibilitychange', restartTiming)
+  reduced.addEventListener('change', restartTiming)
   window.addEventListener('resize', resize)
   window.setInterval(() => {
     if (reduced.matches) redraw()
   }, 15000)
+  // While this context is lost, detach its GPU handles and dispose listeners.
+  // The CPU data stays alive for Three to upload on the restored context.
   canvas.addEventListener('webglcontextlost', () => {
-    suspended = true
-    failed('画面暂时中断，正在重新点亮圣诞树…')
+    lens.release()
+    daylight.release()
+    scene.traverse((part) => {
+      if (part instanceof InstancedMesh) part.dispose()
+      if (!(part instanceof Mesh || part instanceof Points)) return
+      part.geometry.dispose()
+      if (part.material instanceof MeshBasicMaterial) part.material.map?.dispose()
+      part.material.dispose()
+    })
   })
-  canvas.addEventListener('webglcontextrestored', () => {
-    suspended = false
-    daylight.reset()
-    last = 0
-    resize()
-  })
-  resize()
+  resume = applyQuality
+  applyQuality()
 }

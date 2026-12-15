@@ -128,6 +128,15 @@
   box-shadow: 0 0 9px #ffa83290;
   transition: width 0.24s ease;
 }
+.trail:not([aria-valuenow]) i {
+  width: 27%;
+  animation: relight 1.5s ease-in-out infinite alternate;
+}
+@keyframes relight {
+  to {
+    translate: 270% 0;
+  }
+}
 .trail i::after {
   content: '';
   position: absolute;

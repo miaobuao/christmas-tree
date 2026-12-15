@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { attachPhoto, submit, createTree, loginAs } from './helpers'
+import { attachPhoto, submit, createTree, loginAs, loseContext } from './helpers'
 import { batchSize } from '../src/branches'
 
 declare global {
@@ -209,6 +209,18 @@ test('three million stored wishes reach WebGL and a live edit only changes one p
     expect(motion.minimum).toBe(total)
     expect(motion.maximum).toBe(total)
     expect(motion.error).toBe(0)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('#reset').click()
+  for (const tier of ['light', 'minimal']) {
+    const restore = await loseContext(page)
+    await page.evaluate(() => {
+      window.treeFrames = []
+    })
+    await restore()
+    await expect(page.locator('#winter')).toHaveAttribute('data-quality', tier)
+    expect((await shot('restored-' + tier)).count).toBe(total)
+    expect(batches).toBe(Math.ceil(total / batchSize))
   }
   expect(issues).toEqual([])
   console.log(

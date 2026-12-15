@@ -3,12 +3,13 @@ import type { LiveObject } from '../flight'
 import type { Wish } from '../model'
 import { $, cap, reduced } from '../dom'
 import { surfaces } from './surface'
+import type { AdaptiveQuality } from './quality'
 import type { keepsake } from './keepsake'
 import { reading, ease } from './reading'
 
 // One clear drawing buffer follows the object in front of the defocused
 // scene. It stays mounted, lit and interactive while the wish is being read.
-export function closeups(camera: PerspectiveCamera) {
+export function closeups(camera: PerspectiveCamera, quality: AdaptiveQuality) {
   const studio = new Scene()
   const light = surfaces(true)
   const lens = new PerspectiveCamera(20, 1, 0.04, 30)
@@ -55,7 +56,9 @@ export function closeups(camera: PerspectiveCamera) {
     }
     const model = reading(wish, light, source, refresh)
     studio.add(model.group)
+    let scale = quality.current.scale
     function paint() {
+      if (scale !== quality.current.scale) resize()
       const p = ease(t / 0.83)
       const wave = reduced.matches ? 0 : Math.sin(phase * 0.97)
       const sway = 0.043 * wave
@@ -89,7 +92,12 @@ export function closeups(camera: PerspectiveCamera) {
       if (hold && !reduced.matches) refresh()
     }
     function resize() {
-      const resolution = cap(Math.round(hero.clientWidth * Math.max(1.65, devicePixelRatio)), 576, 1280)
+      scale = quality.current.scale
+      const resolution = cap(
+        Math.round(hero.clientWidth * Math.max(1.65, devicePixelRatio)),
+        576,
+        Math.round(1280 * scale),
+      )
       if (element.width !== resolution) target.setSize(resolution, resolution, false)
       refresh()
     }
@@ -179,6 +187,8 @@ export function closeups(camera: PerspectiveCamera) {
         cancelAnimationFrame(frame)
         model.dispose()
         element.remove()
+        // Retain the shared renderer, release the large multisampled buffer.
+        target.setSize(1, 1, false)
       },
     }
   }

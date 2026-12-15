@@ -16,6 +16,7 @@ function spray(
   rnd: () => number,
   amount: number,
   scale = 1,
+  thin = false,
 ) {
   const lateral = V(-dir.z, 0, dir.x).normalize()
   const base = V(),
@@ -35,6 +36,7 @@ function spray(
       if (j && v) tree.quad(index - 5, index - 4, index, index - 1)
     }
   }
+  const width = scale * (thin ? 2 : 1)
   for (let i = 0; i < amount; i++) {
     const t = (i + rnd()) / amount
     const side = i % 2 ? 1 : -1
@@ -50,10 +52,13 @@ function spray(
     normal.copy(lateral).multiplyScalar(across * 0.44)
     normal.y = 0.5 + height
     normal.addScaledVector(dir, 0.42).normalize()
-    edge.copy(base).addScaledVector(dir, (0.013 + rnd() * 0.012) * scale)
-    edge.y += (0.011 + rnd() * 0.016) * scale
+    edge.copy(base).addScaledVector(dir, (0.013 + rnd() * 0.012) * width)
+    edge.y += (0.011 + rnd() * 0.016) * width
     const green = [0x1e4a35, 0x2b543a, 0x41674a, 0x466941, 0x375d3a][Math.floor(rnd() * 5)]
     const k = shade * (0.77 + 0.36 * rnd())
+    // Always consume the same random sequence so the next bough and its
+    // ornament ties stay exactly where they were at full detail.
+    if (thin && i % 3 !== 0) continue
     const a = tree.vertex(base, normal, 0x09261e, spruce, k)
     tree.vertex(edge, normal, green, spruce, k * 0.69)
     tree.vertex(end, normal, green, spruce, k * 1.29)
@@ -90,7 +95,7 @@ export interface Bough {
   end: Vec
 }
 
-export function pine(b: Model, boughs: Bough[]) {
+export function pine(b: Model, boughs: Bough[], thin = false) {
   const rnd = random(345)
   b.rod(V(), V(0, 7.61, 0), 0.23, 0x3d241a, 0, 0.12, 12)
   for (let layer = 0; layer < 15; layer++) {
@@ -126,7 +131,7 @@ export function pine(b: Model, boughs: Bough[]) {
           dir.y = (rnd() - 0.66) * 0.65 + 0.21 * t
           dir.normalize()
           const shade = 0.38 + 0.67 * t
-          spray(b, p, dir, length, shade, rnd, Math.floor(14 + length * 20))
+          spray(b, p, dir, length, shade, rnd, Math.floor(14 + length * 20), 1, thin)
           // Forks along the outer half of the leader give a feathered edge.
           if (j > sprays * 0.34) {
             for (const fork of [-1, 1]) {
@@ -136,12 +141,12 @@ export function pine(b: Model, boughs: Bough[]) {
                 .addScaledVector(arm, 0.49 * fork)
                 .addScaledVector(side, sign * -0.36 * fork)
               rise.y += 0.41 * fork + rnd() * 0.15
-              spray(b, sub, rise.normalize(), length * 0.6, shade, rnd, 11)
+              spray(b, sub, rise.normalize(), length * 0.6, shade, rnd, 11, 1, thin)
             }
           }
         }
       }
-      spray(b, mid, V().subVectors(end, mid).normalize(), r * 0.46, 0.95, rnd, 29)
+      spray(b, mid, V().subVectors(end, mid).normalize(), r * 0.46, 0.95, rnd, 29, 1, thin)
       if (rnd() > 0.32) {
         const t = 0.43 + 0.25 * rnd()
         const start = position(t)

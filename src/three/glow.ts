@@ -125,5 +125,12 @@ export function snowfall() {
       type: 4,
       phase: rnd() * turn,
     })
+  // Interleave flakes and glitter so shortening the draw range keeps both.
+  for (let i = lights.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1))
+    const point = lights[i]
+    lights[i] = lights[j]
+    lights[j] = point
+  }
   return glows(lights)
 }

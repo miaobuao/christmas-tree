@@ -49,9 +49,11 @@ function atlas(renderer: WebGLRenderer) {
 }
 
 function sprites(renderer: WebGLRenderer) {
-  const sheet = atlas(renderer)
+  let sheet = atlas(renderer)
+  renderer.domElement.addEventListener('webglcontextlost', () => sheet.dispose())
   renderer.domElement.addEventListener('webglcontextrestored', () => {
-    material.uniforms.sheet.value = atlas(renderer).texture
+    sheet = atlas(renderer)
+    material.uniforms.sheet.value = sheet.texture
   })
   const material = new ShaderMaterial({
     uniforms: { sheet: { value: sheet.texture }, pixels: { value: 1 } },

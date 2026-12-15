@@ -62,3 +62,19 @@ export async function loginAs(page: Page, password: string) {
   await expect(page.locator('#admin')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('dialog')).toBeHidden()
 }
+
+export async function loseContext(page: Page) {
+  const canvas = page.locator('#winter')
+  await canvas.evaluate((node: HTMLCanvasElement) => {
+    const gl = node.getContext('webgl2')!
+    const ext = gl.getExtension('WEBGL_lose_context')!
+    node.addEventListener('restore-test', () => ext.restoreContext(), { once: true })
+    ext.loseContext()
+  })
+  await expect(page.locator('#welcome p')).toContainText('正在恢复')
+  await expect(page.locator('#retry')).toBeHidden()
+  return async () => {
+    await canvas.dispatchEvent('restore-test')
+    await expect(page.locator('#welcome')).toBeHidden()
+  }
+}

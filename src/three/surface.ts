@@ -11,7 +11,7 @@ export function surfaces(studio = false) {
       varying vec4 tint;
       varying vec3 point,N;
       void main() {
-        tint=pigment;
+        tint=vec4(pigment.rgb/16384.,pigment.a);
         mat4 world = modelMatrix;
         #ifdef USE_INSTANCING
           world *= instanceMatrix;
@@ -42,6 +42,7 @@ export function surfaces(studio = false) {
         return mix(mix(grain(a),grain(a+vec2(1,0)),t.x),mix(grain(a+vec2(0,1)),grain(a+1.),t.x),t.y);
       }
       float visibility(vec3 p,vec3 n){
+        if(texel==0.)return 1.;
         vec3 uv=(lightProjection*vec4(p+n*.022,1.)).xyz*.5+.5;
         float edge=max(abs(uv.x-.5),abs(uv.y-.5));
         if(edge>=.495)return 1.;

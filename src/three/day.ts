@@ -47,11 +47,12 @@ export function atmosphere(
   sky: ShaderMaterial,
 ) {
   const resolution = innerWidth < 760 ? 1536 : 2048
-  const depth = new DepthTexture(resolution, resolution)
-  const buffer = new WebGLRenderTarget(resolution, resolution, { depthTexture: depth })
+  const depth = new DepthTexture(1, 1)
+  const buffer = new WebGLRenderTarget(1, 1, { depthTexture: depth })
   const world = new Scene()
   const solid = new MeshBasicMaterial({ side: DoubleSide, colorWrite: false })
-  for (const source of casters) world.add(new Mesh(source.geometry, solid))
+  const shadows = casters.map((source) => new Mesh(source.geometry, solid))
+  world.add(...shadows)
   const view = new OrthographicCamera(-18, 18, 18, -18, 0.1, 95)
   const matrix = new Matrix4()
   const direction = V()
@@ -60,12 +61,13 @@ export function atmosphere(
     ...time,
     lightAxis: { value: direction },
     lightProjection: { value: matrix },
-    shadowAtlas: { value: depth },
-    texel: { value: 1 / resolution },
+    shadowAtlas: { value: null as DepthTexture | null },
+    texel: { value: 0 },
   }
   for (const material of surfaces) Object.assign(material.uniforms, lighting)
   Object.assign(sky.uniforms, time)
   let mix = 0
+  let revision = 0
   let previous = -1
   let current = winterLight(0)
   function update(date: Date, dark: boolean, dt: number) {
@@ -78,12 +80,15 @@ export function atmosphere(
     const light = (current = winterLight(second / 3600, mix))
     const airMass = 1 / Math.sqrt(0.00135 + Math.max(0, light.sun.y) ** 2)
     time.solarColor.value.set(1, Math.exp(-0.041 * airMass), Math.exp(-0.106 * airMass))
+    if (time.daylight.value !== light.daylight) revision++
     time.daylight.value = light.daylight
     time.twilight.value = light.twilight
     sky.uniforms.moon.value.copy(light.moon)
     sky.uniforms.sun.value.copy(light.sun)
     if (direction.distanceToSquared(light.direction) > 0.00006) {
+      revision++
       direction.copy(light.direction)
+      if (!lighting.texel.value) return light
       view.position.copy(direction).multiplyScalar(43)
       view.position.y += 3
       view.lookAt(0, 3, 0)
@@ -97,7 +102,23 @@ export function atmosphere(
   }
   return {
     update,
-    reset() {
+    get revision() {
+      return revision
+    },
+    release() {
+      buffer.dispose()
+      solid.dispose()
+    },
+    reset(scale: number) {
+      // Rebind changed meshes before releasing the previous shadow atlas.
+      shadows.forEach((shadow, i) => {
+        shadow.geometry = casters[i].geometry
+      })
+      const size = resolution * scale
+      if (size) buffer.setSize(size, size)
+      else buffer.dispose()
+      lighting.shadowAtlas.value = size ? depth : null
+      lighting.texel.value = size ? 1 / size : 0
       previous = -1
       direction.set(0, 0, 0)
     },

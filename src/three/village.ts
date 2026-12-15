@@ -18,10 +18,9 @@ function bank(x: number, z: number) {
     Math.min(2, Math.max(0, r - 11) * 0.064)
   )
 }
-function snowfield(model: Model) {
-  const size = 291
+function snowfield(model: Model, size: number) {
   const axis = (i: number) => {
-    const d = i - (size - 1) / 2
+    const d = (i - (size - 1) / 2) * (290 / (size - 1))
     return d * (0.076 + 0.00094 * Math.abs(d))
   }
   for (let i = 0; i < size; i++)
@@ -42,11 +41,10 @@ function snowfield(model: Model) {
 
 // Three nested ridges. Shared points join at the seam so the camera can
 // travel through 360 degrees without reaching an edge of the landscape.
-function alps(b: Model) {
+function alps(b: Model, count: number) {
   const rnd = random(208)
   for (let ring = 0; ring < 3; ring++) {
-    const count = 795,
-      peaks: Vec[] = []
+    const peaks: Vec[] = []
     const dist = 72 + ring * 19
     const phase = ring * 1.76
     for (let i = 0; i < count; i++) {
@@ -187,7 +185,7 @@ function firLine(b: Model, p: Vec, height: number, lightness: number, near: bool
   }
 }
 
-function forest(b: Model) {
+function forest(b: Model, sparse: boolean) {
   const rnd = random(196)
   for (let i = 0; i < 345; i++) {
     const a = turn * rnd(),
@@ -200,7 +198,7 @@ function forest(b: Model) {
       r = 19 + rnd() * 12
     const p = polar(a, 0.18, r)
     if (Math.abs(Math.sin(a)) * r < 19 && Math.cos(a) < -0.52) continue
-    firLine(b, p, 3.5 + 7.5 * rnd(), 0x0b1d31, true, rnd)
+    firLine(b, p, 3.5 + 7.5 * rnd(), 0x0b1d31, !sparse, rnd)
   }
   for (const [x, z, h] of [
     [-5, -11, 5.6],
@@ -515,11 +513,11 @@ function pole(b: Model, x: number, z: number, scale = 1) {
   )
 }
 
-export function landscape(b: Model) {
-  snowfield(b)
+export function landscape(b: Model, sparse = false) {
+  snowfield(b, sparse ? 131 : 291)
   drifts(b)
-  alps(b)
-  forest(b)
+  alps(b, sparse ? 267 : 795)
+  forest(b, sparse)
   village(b)
   fence(b)
   // Matching pools of lamplight, with no decoy parcels beneath the branches.

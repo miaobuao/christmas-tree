@@ -11,6 +11,7 @@ export function sky() {
       depthWrite: false,
       uniforms: {
         clock: { value: 0 },
+        samples: { value: 9 },
         aurora: { value: 0 },
         moon: { value: V(0.4, 0.22, -1) },
         sun: { value: V(0, 1, 0) },
@@ -23,7 +24,7 @@ export function sky() {
     }`,
       fragmentShader: `
     varying vec3 ray;
-    uniform float clock,aurora;
+    uniform float clock,aurora,samples;
     uniform vec3 moon,sun,solarColor;
     uniform float daylight,twilight;
     float hash(vec2 p) {
@@ -54,7 +55,8 @@ export function sky() {
       vec3 origin=vec3(0.,surface,0.);
       float start=0.;
       for(int i=0;i<9;i++){
-        float t=(float(i)+1.)/9.;
+        if(float(i)>=samples)break;
+        float t=(float(i)+1.)/samples;
         float end=t*t*lengthToSpace;
         float width=end-start;
         float mid=(end+start)*.5;

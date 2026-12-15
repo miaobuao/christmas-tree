@@ -21,6 +21,7 @@ import { $, cap, toast } from '../dom'
 import { api, photoUrl } from '../api'
 import { Model, polar, V, finish, type Vec } from './geometry'
 import { closeups } from './focus'
+import type { AdaptiveQuality } from './quality'
 import { radius, crown, sprig, type Bough } from './tree'
 import { keepsake } from './keepsake'
 
@@ -193,6 +194,7 @@ export function hanging(
   redraw: () => void,
   camera: PerspectiveCamera,
   boughs: Bough[],
+  quality: AdaptiveQuality,
 ) {
   const star = document.createElement('button')
   star.id = 'tip'
@@ -284,7 +286,7 @@ export function hanging(
       redraw()
     }
   }
-  const focus = closeups(camera)
+  const focus = closeups(camera, quality)
   function lift(wish: Wish, fromTree: boolean) {
     const item = fromTree ? objects.get(wish.id) : undefined
     const subject = focus(wish, item)

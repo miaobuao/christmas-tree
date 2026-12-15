@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
   CylinderGeometry,
@@ -62,14 +63,18 @@ function frustum(top: number, segments: number) {
 // Bake local transforms into indexed triangles. Thousands of separate parts
 // become one draw per rigid body while movable ornaments keep their own pivots.
 export class Model {
-  // Keep the vertex data in the same layout on the CPU and GPU. In
-  // particular, each needle has three unique vertices, even on phones.
-  private vertices: Float32Array
+  // Keep positions exact for picking. Normals and colour need much less
+  // precision. Two aligned streams also let the shadow pass read just XYZ.
+  private positions: Float32Array
+  private shading: Int16Array
+  private indices: Uint16Array | Uint32Array
   private count = 0
-  constructor(estimate = 512) {
-    this.vertices = new Float32Array(estimate * 10)
+  private used = 0
+  constructor(estimate = 512, indexCount = estimate * 3) {
+    this.positions = new Float32Array(estimate * 3)
+    this.shading = new Int16Array(estimate * 8)
+    this.indices = estimate < 65536 ? new Uint16Array(indexCount) : new Uint32Array(indexCount)
   }
-  private indices: number[] = []
   private local = new Matrix4()
   private point = V()
   private normal = V()
@@ -112,30 +117,49 @@ export class Model {
     )
   }
   vertex(p: Vec, n: Vec, color: number, style = 0, shade = 1) {
-    const i = this.count * 10
-    if (i === this.vertices.length) {
-      const larger = new Float32Array(i * 2)
-      larger.set(this.vertices)
-      this.vertices = larger
+    const i = this.count * 3
+    if (i === this.positions.length) {
+      const positions = new Float32Array(i * 2)
+      const shading = new Int16Array(this.shading.length * 2)
+      positions.set(this.positions)
+      shading.set(this.shading)
+      this.positions = positions
+      this.shading = shading
     }
-    const a = this.vertices
-    a[i] = p.x
-    a[i + 1] = p.y
-    a[i + 2] = p.z
-    a[i + 3] = n.x
-    a[i + 4] = n.y
-    a[i + 5] = n.z
-    a[i + 6] = (((color >> 16) & 255) * shade) / 255
-    a[i + 7] = (((color >> 8) & 255) * shade) / 255
-    a[i + 8] = ((color & 255) * shade) / 255
-    a[i + 9] = style
+    this.positions[i] = p.x
+    this.positions[i + 1] = p.y
+    this.positions[i + 2] = p.z
+    const j = this.count * 8,
+      a = this.shading
+    a[j] = Math.round(n.x * 32767)
+    a[j + 1] = Math.round(n.y * 32767)
+    a[j + 2] = Math.round(n.z * 32767)
+    // Signed fixed point leaves headroom for sunlit tips brighter than white.
+    const k = (16384 / 255) * shade
+    a[j + 4] = Math.round(((color >> 16) & 255) * k)
+    a[j + 5] = Math.round(((color >> 8) & 255) * k)
+    a[j + 6] = Math.round((color & 255) * k)
+    a[j + 7] = style
     return this.count++
   }
+  private index(value: number) {
+    const a = this.indices
+    if (this.used === a.length || (value >= 65535 && a instanceof Uint16Array)) {
+      const size = this.used === a.length ? a.length * 2 : a.length
+      this.indices =
+        value >= 65535 || a instanceof Uint32Array ? new Uint32Array(size) : new Uint16Array(size)
+      this.indices.set(a)
+    }
+    this.indices[this.used++] = value
+  }
   face(a: number, b: number, c: number) {
-    this.indices.push(a, b, c)
+    this.index(a)
+    this.index(b)
+    this.index(c)
   }
   quad(a: number, b: number, c: number, d: number) {
-    this.indices.push(a, b, d, b, c, d)
+    this.face(a, b, d)
+    this.face(b, c, d)
   }
   tri(a: Vec, b: Vec, c: Vec, color: number, style = 0) {
     const n = V().subVectors(b, a).cross(V().subVectors(c, a)).normalize()
@@ -160,9 +184,9 @@ export class Model {
       )
     }
     if (shape.index) {
-      for (const i of shape.index.array) this.indices.push(start + i)
+      for (const i of shape.index.array) this.index(start + i)
     } else {
-      for (let i = 0; i < pos.count; i++) this.indices.push(start + i)
+      for (let i = 0; i < pos.count; i++) this.index(start + i)
     }
   }
   box(at: Vec, w: number, h: number, d: number, color: number, style = 0, roll = 0, pitch = 0, yaw = 0) {
@@ -205,14 +229,17 @@ export class Model {
     const path = new CatmullRomCurve3(points)
     this.part(new TubeGeometry(path, steps, rad, sides, false), V(), V(1, 1, 1), color, style)
   }
-  mesh(material: Material) {
+  geometry() {
     const geo = new BufferGeometry()
-    const buffer = new InterleavedBuffer(this.vertices.subarray(0, this.count * 10), 10)
-    geo.setAttribute('position', new InterleavedBufferAttribute(buffer, 3, 0))
-    geo.setAttribute('normal', new InterleavedBufferAttribute(buffer, 3, 3))
-    geo.setAttribute('pigment', new InterleavedBufferAttribute(buffer, 4, 6))
-    geo.setIndex(this.indices)
+    const buffer = new InterleavedBuffer(this.shading.subarray(0, this.count * 8), 8)
+    geo.setAttribute('position', new BufferAttribute(this.positions.subarray(0, this.count * 3), 3))
+    geo.setAttribute('normal', new InterleavedBufferAttribute(buffer, 3, 0, true))
+    geo.setAttribute('pigment', new InterleavedBufferAttribute(buffer, 4, 4))
+    geo.setIndex(new BufferAttribute(this.indices.subarray(0, this.used), 1))
     geo.computeBoundingSphere()
-    return new Mesh(geo, material)
+    return geo
+  }
+  mesh(material: Material) {
+    return new Mesh(this.geometry(), material)
   }
 }

@@ -11,6 +11,7 @@ import {
   type PerspectiveCamera,
   type WebGLRenderer,
 } from 'three'
+import type { Quality } from './quality'
 
 const vertexShader = `
   varying vec2 coord;
@@ -43,10 +44,12 @@ const lens = `
   uniform sampler2D frame,depth,lights;
   uniform vec2 planes, stepSize;
   uniform float aperture,macroFocus,daylight;
+  uniform bool soft;
   uniform mat4 unproject;
   varying vec2 coord;
   vec3 halation(vec2 uv){
     vec2 d=stepSize*8.;
+    if(soft)return texture2D(lights,uv).rgb;
     vec3 c=texture2D(lights,uv).rgb*3.;
     c+=texture2D(lights,uv+vec2(d.x,0.)).rgb+texture2D(lights,uv-vec2(d.x,0.)).rgb;
     c+=texture2D(lights,uv+vec2(0.,d.y)).rgb+texture2D(lights,uv-vec2(0.,d.y)).rgb;
@@ -71,7 +74,7 @@ const lens = `
     }
     if(z>=.99999)circle=.14;
     vec3 c=texture2D(frame,coord).rgb;
-    if(circle>.18){
+    if(!soft && circle>.18){
       vec2 delta=stepSize*aperture*circle;
       vec3 sum=c;
       float weight=1.;
@@ -95,9 +98,11 @@ const lens = `
   }
 `
 
-export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera, scene: Scene, landscape: Scene) {
   const depth = new DepthTexture(1, 1)
-  const frame = new WebGLRenderTarget(1, 1, { depthTexture: depth, samples: devicePixelRatio > 1.35 ? 0 : 2 })
+  const frame = new WebGLRenderTarget(1, 1, { depthTexture: depth })
+  const soft = { value: false }
+  let direct = false
   const lights = new WebGLRenderTarget(1, 1, { depthBuffer: false })
   const stepSize = new Vector2()
   const day = { value: 0 }
@@ -114,6 +119,7 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
       depth: { value: depth },
       lights: { value: lights.texture },
       daylight: day,
+      soft,
       aperture,
       unproject,
       macroFocus,
@@ -124,13 +130,74 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
   const stage = new Scene()
   const screen = new Mesh(new PlaneGeometry(2, 2), blur)
   stage.add(screen)
-  function resize(w: number, h: number) {
+  // A stationary camera on the lowest tier can reuse the rigid landscape.
+  // Replaying depth keeps the same occlusion for moving snow and ornaments.
+  const cached = new Mesh(
+    screen.geometry,
+    new ShaderMaterial({
+      vertexShader,
+      uniforms: { frame: common.frame, depth: { value: depth } },
+      fragmentShader: `
+      uniform sampler2D frame,depth;
+      varying vec2 coord;
+      void main(){
+        float z=texture2D(depth,coord).r;
+        if(z>=1.)discard;
+        gl_FragDepth=z;
+        gl_FragColor=texture2D(frame,coord);
+      }
+    `,
+    }),
+  )
+  cached.frustumCulled = false
+  cached.renderOrder = -2
+  cached.visible = false
+  scene.add(cached)
+  const projection = new Matrix4(),
+    lastProjection = new Matrix4()
+  let lastLight: number | undefined
+  let captured = false
+
+  function resize(w: number, h: number, optics: Quality['optics']) {
+    direct = optics === 'off'
+    captured = false
+    lastLight = undefined
+    soft.value = optics === 'soft'
+    const samples = direct || soft.value || devicePixelRatio > 1.35 ? 0 : 2
+    if (frame.samples !== samples) {
+      frame.dispose()
+      frame.samples = samples
+    }
     frame.setSize(w, h)
+    if (direct) {
+      lights.dispose()
+      return
+    }
     lights.setSize(Math.ceil(w / 5), Math.ceil(h / 5))
     stepSize.set(1 / w, 1 / h)
     aperture.value = Math.max(1.25, Math.min(w, h) * 0.0027)
   }
-  function render(scene: Scene) {
+  function render(lightRevision?: number) {
+    landscape.visible = true
+    cached.visible = false
+    if (direct) {
+      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      if (lightRevision !== undefined && lightRevision === lastLight && projection.equals(lastProjection)) {
+        if (!captured) {
+          renderer.setRenderTarget(frame)
+          renderer.render(landscape, camera)
+          renderer.setRenderTarget(null)
+          captured = true
+        }
+        landscape.visible = false
+        cached.visible = true
+      } else {
+        lastProjection.copy(projection)
+        lastLight = lightRevision
+        captured = false
+      }
+      return renderer.render(scene, camera)
+    }
     macroFocus.value = Math.min(3.5, Math.max(0, (camera.projectionMatrix.elements[5] - 45) * 0.032))
     if (macroFocus.value > 0)
       unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
@@ -143,5 +210,12 @@ export function optics(renderer: WebGLRenderer, camera: PerspectiveCamera) {
     screen.material = finish
     renderer.render(stage, view)
   }
-  return { resize, render, day }
+  function release() {
+    frame.dispose()
+    lights.dispose()
+    screen.geometry.dispose()
+    blur.dispose()
+    finish.dispose()
+  }
+  return { resize, render, day, release }
 }
